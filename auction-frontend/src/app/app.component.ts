@@ -1,37 +1,7 @@
-import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
 
-@Injectable({
-  providedIn: 'root'
-})
-export class AuctionItemsService {
-  private apiUrl = 'http://localhost:3000'; // Adjust this URL based on your backend endpoint
-
-  constructor(private http: HttpClient) {}
-
-  getBudget(): Observable<any[]> {
-    return this.http.get<any[]>(this.apiUrl + "/budget");
-  }
-
-  getPlayers(): Observable<any[]> {
-    return this.http.get<any[]>(this.apiUrl + "/players");
-  }
-
-  getLeagues(): Observable<any[]> {
-    return this.http.get<any[]>(this.apiUrl + "/leagues");
-  }
-
-  getManagers(): Observable<any[]> {
-    return this.http.get<any[]>(this.apiUrl + "/managers");
-  }
-
-  getPatches(): Observable<any[]> {
-    return this.http.get<any[]>(this.apiUrl + "/patches");
-  }
-}
-import { Component, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { DataManagerService } from './data-manager';
 
 @Component({
   selector: 'app-root',
@@ -41,25 +11,31 @@ import { RouterOutlet } from '@angular/router';
 export class AppComponent {
   protected readonly title = signal('auction-frontend');
 
-  constructor(private auctionService: AuctionItemsService) {}
+  constructor(private dataService: DataManagerService, private cdr: ChangeDetectorRef) {}
 
   ngOnInit() {
-    this.auctionService.getPlayers().subscribe(data => {
+    this.dataService.getPlayers().subscribe(data => {
       this.players = data;
-      console.log(this.players)
+      this.cdr.detectChanges()
     });
-    this.auctionService.getBudget().subscribe(data => {
+    this.dataService.getBudget().subscribe(data => {
+      console.log(data)
       this.budget = data;
+      this.cdr.detectChanges()
     });
-    this.auctionService.getLeagues().subscribe(data => {
+    this.dataService.getLeagues().subscribe(data => {
       this.leagues = data;
+      this.cdr.detectChanges()
     });
-    this.auctionService.getManagers().subscribe(data => {
+    this.dataService.getManagers().subscribe(data => {
       this.managers = data;
+      this.cdr.detectChanges()
     });
-    this.auctionService.getPatches().subscribe(data => {
+    this.dataService.getPatches().subscribe(data => {
       this.patches = data;
+      this.cdr.detectChanges()
     });
+    
   }
 
   players: any[] = [];
@@ -67,4 +43,12 @@ export class AppComponent {
   leagues: any[] = [];
   managers: any[] = [];
   patches: any[] = [];
+
+  public getManagerBudget(managerId: any): any {
+    console.log('fart')
+    const budgetItem = this.budget?.find(b => b.manager_id === managerId);
+    console.log(budgetItem);
+  
+    return budgetItem?.amount; // Safely return budget or undefined
+  }
 }

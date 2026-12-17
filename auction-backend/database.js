@@ -51,12 +51,13 @@ async function initDB() {
           db.run('INSERT INTO managers (id, name, team, color, league_id) VALUES (?, ?, ?, ?, ?) on conflict do nothing', [
             manager.id, manager.name, manager.team, manager.color, league.id
           ]);
+          // Insert budget
+          // const budget = require('./data.js').BUDGET;
+          db.run('INSERT INTO budget (amount, manager_id) VALUES (?, ?) on conflict do nothing', 200, manager.id);
         });
       });
       
-      // Insert budget
-      // const budget = require('./data.js').BUDGET;
-      db.run('INSERT INTO budget (amount) VALUES (?) on conflict do nothing', [budget]);
+
       
       resolve();
     });

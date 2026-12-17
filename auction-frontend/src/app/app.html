@@ -21,11 +21,11 @@
 </header>
 
 <section class="grid-container" id="managers" aria-label="Managers">
-  @for (manager of managers; track manager) {
-    <div class="manager card">
-      <h2>{{ manager.name }}</h2>
-      <p>Budget: {{ manager.budget }}</p>
-      <p>Leagues: {{ manager.leagues }}</p>
+  @for (manager of managers; track $index) {
+    <div class="card">
+      <h2>{{ manager?.name }}</h2>
+      <p>Budget: {{ getManagerBudget(manager?.id) }}</p>
+      <p>Leagues: {{ manager?.league_id }}</p>
     </div>
   }
 </section>
@@ -59,8 +59,8 @@
 <main id="stage" class="grid-container">
   @for (player of players; track player) {
     <div class="player card">
-      <h2>{{ player.name }}</h2>
-      <img [src]="player.image" style="width: 100%; height: auto; border-radius: 8px;">
+      <h2>{{ player?.name }}</h2>
+      <img [src]="player?.image" style="width: 100%; height: auto; border-radius: 8px;">
     </div>
   }
 </main>
