@@ -19,7 +19,7 @@ async function initDB() {
       
       await db.run('CREATE TABLE IF NOT EXISTS managers (id TEXT PRIMARY KEY,name TEXT,team TEXT,color TEXT,league_id TEXT)');
       
-      await db.run('CREATE TABLE IF NOT EXISTS budget (amount REAL)');
+      await db.run('CREATE TABLE IF NOT EXISTS budget (amount REAL, manager_id TEXT)');
       
       // Insert players
       //const players = require('./data.js').PLAYERS;
