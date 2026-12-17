@@ -13,39 +13,59 @@ import { AuthService } from '../services/auth.service';
 })
 export class Login {
   loginForm: any = {
-    username: '',
+    name: '',
+    email: '',
     password: '',
     team: ''
   };
   
   errorMessage: string | null = null;
   isLoading: boolean = false;
+  showRegistrationForm: boolean = false;
 
   constructor(
     private authService: AuthService,
     private router: Router
   ) {}
 
-  login(): void {
+  async login(): Promise<void> {
     this.isLoading = true;
     this.errorMessage = null;
     
-    // Mock authentication logic
-    if (this.loginForm.password.length >= 6 && 
-        (this.loginForm.team === 'Auction Team' || !this.loginForm.team)) {
-      
-      const mockUser: any = {
-        name: this.loginForm.username,
-        team: this.loginForm.team || 'Default Team',
-        token: 'mock-jwt-token-' + Date.now()
-      };
-      
-      this.authService.setMockUser(mockUser);
-      
+    const result = await this.authService.login(
+      this.loginForm.email,
+      this.loginForm.password
+    );
+    
+    if (result.success) {
       // Navigate to dashboard after successful login
+      setTimeout(() => {
+        this.router.navigate(['/auction']);
+      }, 500);
+    } else {
+      this.errorMessage = result.error || 'Invalid credentials';
+    }
+    
+    this.isLoading = false;
+  }
+
+  async register(): Promise<void> {
+    if (!this.loginForm.name || !this.loginForm.email || !this.loginForm.password || !this.loginForm.team) {
+      this.errorMessage = 'All fields are required';
+      return;
+    }
+
+    const result = await this.authService.register(
+      this.loginForm.name,
+      this.loginForm.email,
+      this.loginForm.password,
+      this.loginForm.team
+    );
+    
+    if (result.success) {
       this.router.navigate(['/auction']);
     } else {
-      this.errorMessage = 'Invalid credentials. Password must be at least 6 characters.';
+      this.errorMessage = result.error || 'Registration failed';
     }
     
     this.isLoading = false;
@@ -53,12 +73,16 @@ export class Login {
 
   logout(): void {
     this.authService.logout();
-    this.loginForm = { username: '', password: '', team: '' };
+    this.loginForm = { name: '', email: '', password: '', team: '' };
     this.errorMessage = null;
     // Navigate back to login after logout
     setTimeout(() => {
       this.router.navigate(['/login']);
     }, 500);
+  }
+
+  get isLoggedIn(): boolean {
+    return !!this.authService.getCurrentUser();
   }
 }
 

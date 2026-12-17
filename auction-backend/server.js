@@ -4,6 +4,7 @@ const cors = require('cors');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const sqlite3 = require('sqlite3').verbose();
 
 const app = express();
 const PORT = 3000;
@@ -21,6 +22,8 @@ app.use(session({
   cookie: { secure: false } // Set to true in production with HTTPS
 }));
 
+const db = new sqlite3.Database('sqlite.db');
+
 // Auth routes
 app.post('/auth/register', async (req, res) => {
   const { name, email, password, team } = req.body;
@@ -30,11 +33,29 @@ app.post('/auth/register', async (req, res) => {
   }
 
   try {
+    // Check for existing account by name or email
+    const rows = await queryDB('SELECT id FROM users WHERE name = ? OR email = ?', [name, email]);
+    if (rows.length > 0) {
+      return res.status(409).json({ error: 'Account with this name or email already exists' });
+    }
+
     const hashedPassword = await bcrypt.hash(password, 10);
     
-    // In a real app, you'd use a proper database with user management
-    // For now, we'll use in-memory storage for demonstration
-    return res.json({ message: 'Register endpoint - requires DB setup', data: { email, team } });
+    // Insert new user
+    const stmt = db.prepare('INSERT INTO users (name, email, password, team) VALUES (?, ?, ?, ?)');
+    stmt.run(name, email, hashedPassword, team, function(err) {
+      if (err) {
+        if (err.message.includes('UNIQUE constraint failed')) {
+          return res.status(409).json({ error: 'Account with this name or email already exists' });
+        }
+        console.error('Registration error:', err);
+        return res.status(500).json({ error: 'Server error during registration' });
+      }
+      
+      // Return user data without password for security
+      const userData = queryDB('SELECT id, name, email, team FROM users WHERE id = ?', [this.lastID]);
+      res.status(201).json({ message: 'Registration successful', user: userData[0] });
+    });
   } catch (error) {
     console.error('Registration error:', error);
     res.status(500).json({ error: 'Server error during registration' });
@@ -44,15 +65,41 @@ app.post('/auth/register', async (req, res) => {
 app.post('/auth/login', async (req, res) => {
   const { email, password } = req.body;
   
-  // For demo purposes - accept any credentials for login
-  req.session.token = jwt.sign({ userId: Date.now() }, JWT_SECRET, { expiresIn: '24h' });
-  req.session.name = email ? email.split('@')[0] : 'Player';
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
   
-  res.json({ 
-    message: 'Login successful',
-    user: { id: Date.now(), name: req.session.name, team: 'Team A' },
-    token: req.session.token
-  });
+  try {
+    // Find user by email
+    const rows = await queryDB('SELECT id, name, team, password FROM users WHERE email = ?', [email]);
+    
+    if (rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    
+    const user = rows[0];
+    
+    // Verify password
+    const isValidPassword = await bcrypt.compare(password, user.password);
+    
+    if (!isValidPassword) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    
+    // Create JWT token and session
+    req.session.token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '24h' });
+    req.session.name = user.name;
+    req.session.team = user.team;
+    
+    res.json({ 
+      message: 'Login successful',
+      user: { id: user.id, name: user.name, team: user.team },
+      token: req.session.token
+    });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Server error during login' });
+  }
 });
 
 app.get('/auth/me', (req, res) => {

@@ -10,6 +10,16 @@ async function initDB() {
   db = new sqlite3.Database('sqlite.db');
   return new Promise((resolve, reject) => {
     db.serialize(async () => {
+      // Create users table for authentication
+      await db.run(`CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT UNIQUE NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password TEXT NOT NULL,
+        team TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`);
+      
       // Create tables
       await db.run('CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY,code TEXT,name TEXT,image TEXT)');
       
