@@ -1,0 +1,187 @@
+/* Global Styles */
+
+/* Font imports */
+@import url('https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800&display=swap');
+
+/* Base styles */
+body {
+  margin: 0;
+  font-family: 'Nunito', sans-serif;
+  background-color: #f6f1e6;
+  color: #333;
+}
+
+/* Header */
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+  background-color: #fffdf8;
+  border-bottom: 3px solid #c4553a;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+}
+
+.ball {
+  width: 40px;
+  height: 40px;
+  margin-right: 1rem;
+}
+
+.eyebrow {
+  font-family: 'Lilita One', cursive;
+  font-size: 1.2rem;
+  color: #c4553a;
+  margin-bottom: 0.2rem;
+}
+
+/* Toolbar */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1rem 2rem;
+  background-color: #fffdf8;
+  border-bottom: 1px solid #ccc;
+}
+
+.search input {
+  padding: 0.5rem;
+  font-size: 1rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.filters button {
+  padding: 0.5rem 1rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  cursor: pointer;
+  background-color: #fffdf8;
+}
+
+.filters button:hover {
+  background-color: #f9f4e9;
+}
+
+.sort select {
+  padding: 0.5rem;
+  font-size: 1rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.views button {
+  padding: 0.5rem 1rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  cursor: pointer;
+  background-color: #fffdf8;
+}
+
+.views button:hover {
+  background-color: #f9f4e9;
+}
+
+/* Buttons */
+.btn {
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.btn.ghost {
+  background-color: transparent;
+  color: #333;
+}
+
+.btn.danger {
+  background-color: #ff4d4d;
+  color: white;
+}
+
+.btn.danger:hover {
+  background-color: #e60000;
+}
+
+/* Dialog */
+.dialog-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.dialog-status {
+  margin-bottom: 1rem;
+}
+
+#dialog-amount {
+  width: 100px;
+  padding: 0.5rem;
+  font-size: 1rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.stepper {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.stepper button {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  padding: 1rem;
+  background-color: #fffdf8;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+  z-index: 1000;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .toolbar {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+}
+
+.grid-container {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 20px;
+  padding: 20px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  padding: 15px;
+  text-align: center;
+}
+
+.card img {
+  border-radius: 8px;
+  margin-bottom: 10px;
+  /* max-width: 100%; */
+  /* height: auto; */
+}

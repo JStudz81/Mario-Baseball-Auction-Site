@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Auction Draft 2027 · Mario Superstar Baseball</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f6f1e6' stroke='%23c4553a' stroke-width='3'/%3E%3Cpath d='M14 22c8 6 12 10 12 18M50 22c-8 6-12 10-12 18' fill='none' stroke='%23c4553a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg class="ball" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="28" fill="#fffdf8" />
+        <path d="M16 20c10 7 14 12 14 20M48 20c-10 7-14 12-14 20" fill="none" stroke="#c4553a" stroke-width="3" stroke-linecap="round" />
+        <path d="M18 26c2 1 2 1 0 2M22 32c2 1 2 1 0 2M26 38c2 1 2 1 0 2M46 26c-2 1-2 1 0 2M42 32c-2 1-2 1 0 2M38 38c-2 1-2 1 0 2" fill="none" stroke="#c4553a" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <div>
+        <p class="eyebrow">Mario Superstar Baseball</p>
+        <h1>Auction Draft 2027</h1>
+      </div>
+    </div>
+    <nav class="league-tabs" id="league-tabs" aria-label="Leagues"></nav>
+    <div class="header-actions">
+      <button type="button" id="undo-btn" class="btn ghost" disabled>Undo</button>
+      <button type="button" id="export-btn" class="btn ghost">Export</button>
+      <button type="button" id="import-btn" class="btn ghost">Import</button>
+      <button type="button" id="reset-btn" class="btn danger">Reset league</button>
+      <input type="file" id="import-file" accept="application/json" hidden />
+    </div>
+  </header>
+
+  <section class="scoreboard" id="managers" aria-label="Managers"></section>
+
+  <div class="toolbar">
+    <label class="search">
+      <span class="sr-only">Search players</span>
+      <input id="search" type="search" placeholder="Search players" autocomplete="off" />
+    </label>
+    <div class="filters" role="tablist" aria-label="Player filter">
+      <button type="button" class="chip" data-filter="all">All</button>
+      <button type="button" class="chip" data-filter="open">Open</button>
+      <button type="button" class="chip" data-filter="held">Held</button>
+    </div>
+    <label class="sort">
+      <span>Sort</span>
+      <select id="sort">
+        <option value="sheet">Sheet order</option>
+        <option value="bid">Highest bid</option>
+        <option value="name">Name</option>
+      </select>
+    </label>
+    <p class="tally" id="tally"></p>
+    <div class="views" role="tablist" aria-label="View">
+      <button type="button" class="chip" data-view="board">Board</button>
+      <button type="button" class="chip" data-view="rosters">Rosters</button>
+      <button type="button" class="chip" data-view="notes">Patch notes</button>
+    </div>
+  </div>
+
+  <main id="stage"></main>
+
+  <p class="rules">Each manager starts with $200. The high bid holds the player, and that amount is what counts against the budget. A higher bid takes the player and returns the previous coins.</p>
+
+  <dialog id="bid-dialog">
+    <form id="bid-form" method="dialog">
+      <div class="dialog-head">
+        <img id="dialog-photo" alt="" />
+        <div>
+          <p class="eyebrow" id="dialog-code"></p>
+          <h2 id="dialog-name"></h2>
+          <p id="dialog-patch" class="patch" hidden></p>
+        </div>
+      </div>
+      <p id="dialog-status" class="dialog-status"></p>
+      <label>
+        Bidder
+        <select id="dialog-bidder"></select>
+      </label>
+      <label>
+        Bid
+        <input id="dialog-amount" type="number" min="1" step="1" inputmode="numeric" required />
+      </label>
+      <div class="stepper">
+        <button type="button" data-step="-1">−1</button>
+        <button type="button" data-step="1">+1</button>
+        <button type="button" data-step="5">+5</button>
+      </div>
+      <p id="dialog-help" class="help"></p>
+      <div class="dialog-actions">
+        <button type="button" id="dialog-clear" class="btn ghost">Pull from roster</button>
+        <button type="button" id="dialog-cancel" class="btn ghost">Cancel</button>
+        <button type="submit" id="dialog-submit" class="btn solid">Place bid</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
