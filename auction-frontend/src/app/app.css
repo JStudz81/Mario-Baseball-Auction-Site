@@ -182,6 +182,8 @@ body {
 .card img {
   border-radius: 8px;
   margin-bottom: 10px;
+  max-height: 200px;
+  object-fit:contain; /* Prevents stretching */
   /* max-width: 100%; */
   /* height: auto; */
 }
