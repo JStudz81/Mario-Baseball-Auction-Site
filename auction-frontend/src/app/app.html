@@ -33,7 +33,7 @@
 <div class="toolbar">
   <label class="search">
     <span class="sr-only">Search players</span>
-    <input id="search" type="search" placeholder="Search players" autocomplete="off" />
+    <input id="search" type="search" [value]="searchQuery() || ''" placeholder="Search players" autocomplete="off" (input)="searchQuery.set($event.target.value)" />
   </label>
   <div class="filters" role="tablist" aria-label="Player filter">
     <button type="button" class="chip" data-filter="all">All</button>
@@ -57,7 +57,7 @@
 </div>
 
 <main id="stage" class="grid-container">
-  @for (player of players; track player) {
+  @for (player of filteredPlayers; track player) {
     <div class="player card">
       <h2>{{ player?.name }}</h2>
       <img [src]="player?.image" style="width: 100%; height: auto; border-radius: 8px;">

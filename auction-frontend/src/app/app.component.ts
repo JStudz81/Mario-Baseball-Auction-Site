@@ -43,6 +43,7 @@ export class AppComponent {
   leagues: any[] = [];
   managers: any[] = [];
   patches: any[] = [];
+  searchQuery = signal(''); // Add signal for search query
 
   public getManagerBudget(managerId: any): any {
     console.log('fart')
@@ -50,5 +51,19 @@ export class AppComponent {
     console.log(budgetItem);
   
     return budgetItem?.amount; // Safely return budget or undefined
+  }
+
+  public get filteredPlayers(): any[] {
+    const query = this.searchQuery()?.toLowerCase() || '';
+    
+    if (!query) {
+      return this.players;
+    }
+    
+    return this.players.filter((player: any) => 
+      player.name?.toLowerCase().includes(query) ||
+      player.code?.toLowerCase().includes(query) ||
+      player.number?.toString().includes(query)
+    );
   }
 }
