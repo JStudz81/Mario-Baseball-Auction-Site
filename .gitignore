@@ -1,3 +1,4 @@
+*.db
 auction-frontend/node_modules/
 auction-backend/node_modules/
 auction_env/
