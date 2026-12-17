@@ -1,18 +1,14 @@
-import { NgModule } from '@angular/core';
-import { BrowserModule } from '@angular/platform-browser';
-import { HttpClientModule } from '@angular/common/http';
-import { FormsModule } from '@angular/forms'; // Add FormsModule for ngModel
-import { AuctionItemsService } from './services/auction-items.service';
+import { LOCALE_ID } from '@angular/core';
+import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { AuthInterceptor } from './interceptors/auth.interceptor';
 
-@NgModule({
-  imports: [
-    BrowserModule,
-    HttpClientModule,
-    FormsModule // Add FormsModule to imports
-  ],
-  providers: [
-    AuctionItemsService
-  ],
-})
-export class AppModule { }
+export function appConfig() {
+  return {
+    providers: [
+      { provide: LOCALE_ID, useValue: 'en-US' },
+      provideHttpClient(withInterceptorsFromDi()),
+      AuthInterceptor
+    ]
+  };
+}
 

@@ -12,6 +12,7 @@
   </div>
   <nav class="league-tabs" id="league-tabs" aria-label="Leagues"></nav>
   <div class="header-actions">
+    <button type="button" id="sign-in-btn" class="btn solid" (click)="navigateToLogin()">Sign In</button>
     <button type="button" id="undo-btn" class="btn ghost" disabled>Undo</button>
     <button type="button" id="export-btn" class="btn ghost">Export</button>
     <button type="button" id="import-btn" class="btn ghost">Import</button>
@@ -56,7 +57,7 @@
   </div>
 </div>
 
-<main id="stage" class="grid-container">
+<main id="stage" class="flex-grid">
   @for (player of filteredPlayers; track player) {
     <div class="player card">
       <h2>{{ player?.name }}</h2>

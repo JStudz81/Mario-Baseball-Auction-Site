@@ -1,0 +1,73 @@
+/* auction.component.css */
+.player-card {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  transition: transform 0.2s;
+  max-width: 20%;
+}
+
+.player-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+}
+
+/* Flex Grid Layout */
+.flex-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 20px;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid #eee;
+}
+
+.dialog-status {
+  font-size: 1rem;
+  color: #666;
+}
+
+.stepper {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.stepper button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: #eee;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.stepper button:hover {
+  background: #ddd;
+}
+
+.btn {
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.btn.solid {
+  background: #c4553a;
+  color: white;
+}
+
+.btn.ghost {
+  background: none;
+  border: none;
+  color: #666;
+}
