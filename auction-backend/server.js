@@ -1,5 +1,5 @@
 const express = require('express');
-const { initDB, queryDB } = require('./database');
+const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, createBid, getBidHistory } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
@@ -160,6 +160,117 @@ app.get('/patches', async (req, res) => {
     res.json(rows);
   } catch (error) {
     res.status(500).json({ error: 'Database error' });
+  }
+});
+
+// Auction Items CRUD routes
+app.get('/api/auction-items', async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 100;
+    const { items, total, page: p, limit: l } = await getAuctionItems(page, limit);
+    res.json({ data: items, meta: { total, page: p, limit: l, pages: Math.ceil(total / l) } });
+  } catch (error) {
+    console.error('Auction items GET error:', error);
+    res.status(500).json({ error: 'Server error fetching auction items' });
+  }
+});
+
+app.post('/api/auction-items', async (req, res) => {
+  try {
+    const { player_id, current_patch_level, description, status } = req.body;
+    
+    if (!player_id) {
+      return res.status(400).json({ error: 'player_id is required' });
+    }
+    
+    const newItem = await createAuctionItem(player_id, current_patch_level, description, status);
+    res.status(201).json(newItem);
+  } catch (error) {
+    console.error('Auction items POST error:', error);
+    if (error.message.includes('UNIQUE constraint failed')) {
+      return res.status(409).json({ error: 'Player ID already exists in auction_items' });
+    }
+    res.status(500).json({ error: 'Server error creating auction item' });
+  }
+});
+
+app.put('/api/auction-items/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    const updates = req.body;
+    
+    if (!updates || Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'At least one field must be provided for update' });
+    }
+    
+    // Check if item exists first
+    const existingItem = await getAuctionItemById(id);
+    if (!existingItem) {
+      return res.status(404).json({ error: 'Auction item not found' });
+    }
+    
+    const updatedItem = await updateAuctionItem(id, updates);
+    res.json(updatedItem);
+  } catch (error) {
+    console.error('Auction items PUT error:', error);
+    res.status(500).json({ error: 'Server error updating auction item' });
+  }
+});
+
+app.delete('/api/auction-items/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    
+    // Check if item exists first
+    const existingItem = await getAuctionItemById(id);
+    if (!existingItem) {
+      return res.status(404).json({ error: 'Auction item not found' });
+    }
+    
+    await deleteAuctionItem(id);
+    res.json({ message: 'Auction item deleted successfully', id });
+  } catch (error) {
+    console.error('Auction items DELETE error:', error);
+    res.status(500).json({ error: 'Server error deleting auction item' });
+  }
+});
+
+// Bids endpoint
+app.post('/api/bids/place', async (req, res) => {
+  try {
+    const { player_id, bidder, amount } = req.body;
+    
+    if (!player_id || !bidder || typeof amount !== 'number') {
+      return res.status(400).json({ error: 'Missing required fields: player_id, bidder, amount' });
+    }
+    
+    if (amount <= 0) {
+      return res.status(400).json({ error: 'Bid amount must be greater than 0' });
+    }
+    
+    // Save bid to database
+    const newBid = await createBid(player_id, bidder, amount);
+    
+    res.status(201).json({ 
+      message: 'Bid placed successfully', 
+      bid: newBid 
+    });
+  } catch (error) {
+    console.error('Bids POST error:', error);
+    res.status(500).json({ error: 'Server error placing bid' });
+  }
+});
+
+app.get('/api/bids/history', async (req, res) => {
+  try {
+    const player_id = req.query.player_id;
+    const bids = await getBidHistory(player_id);
+    
+    res.json({ data: bids });
+  } catch (error) {
+    console.error('Bids GET error:', error);
+    res.status(500).json({ error: 'Server error fetching bid history' });
   }
 });
 

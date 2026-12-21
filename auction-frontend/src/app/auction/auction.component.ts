@@ -4,6 +4,9 @@ import { DataService } from '../data-manager.service';
 import { AuthService } from '../services/auth.service';
 import { FormsModule } from '@angular/forms';
 
+// Import the Manager type from data-manager.service to avoid type conflicts
+import type { Manager } from '../data-manager.service';
+
 export interface Player {
   id: number;
   name: string;
@@ -15,14 +18,9 @@ export interface Player {
 }
 
 export interface BudgetItem {
-  manager_id: number;
-  team_name: string;
+  manager_id: string; // Changed to string to match the API response from data-manager.service.ts
+  team_name?: string;
   amount: number;
-}
-
-export interface Manager {
-  id: number;
-  name: string;
 }
 
 @Component({
@@ -84,64 +82,107 @@ export class AuctionComponent {
     });
   }
 
-  public getManagerBudget(managerId: number): number {
-    const budgetItem = this.budget()?.find((b: BudgetItem) => b.manager_id === managerId);
+  public getManagerBudget(managerId: string | number): number {
+    // Handle both string and number IDs (for compatibility with API)
+    const budgetItem = this.budget()?.find((b: BudgetItem) => b.manager_id.toString() === managerId.toString());
     return budgetItem?.amount || 0;
   }
 
-  // Bid handlers
+  // Bid handler for opening dialog (auto-populates inputs)
   showBidDialog(player: Player): void {
     console.log('Opening bid dialog for:', player.name);
     this.selectedPlayer.set(player);
+    
+    // Set default bid amount if no existing bidder (first-time bid)
+    if (!player.bidder) {
+      const dialog = document.getElementById('bid-dialog') as HTMLDialogElement;
+      const amountInput = document.getElementById('dialog-amount') as HTMLInputElement;
+      if (dialog && amountInput) {
+        // Set default to current value + $100 or just $100 if null
+        const baseAmount = player.amount || 0;
+        const defaultBid = baseAmount > 0 ? baseAmount + 100 : 100;
+        amountInput.value = defaultBid.toString();
+      }
+    }
+    
     const dialog = document.getElementById('bid-dialog') as HTMLDialogElement;
     if (dialog) {
       dialog.showModal();
     }
   }
 
-  placeBid(playerId: number, newAmount: number, bidderName: string): void {
-    const playerIndex = this.players().findIndex((p: Player) => p.id === playerId);
-    if (playerIndex === -1) return;
-
-    // Verify budget for existing bidder
-    let canAfford = true;
-    const currentPlayer = this.players()[playerIndex];
-    if (currentPlayer.bidder !== null) {
-      const currentBudget = this.managerBudget(currentPlayer.bidder);
-      if (newAmount > currentBudget) {
-        canAfford = false;
-      }
-    }
-
-    if (!canAfford) {
-      alert('Insufficient budget for this bid');
+  placeBid(): void {
+    const dialog = document.getElementById('bid-dialog') as HTMLDialogElement;
+    const bidderSelect = document.getElementById('dialog-bidder') as HTMLSelectElement;
+    const amountInput = document.getElementById('dialog-amount') as HTMLInputElement;
+    
+    // Get the selected values
+    const bidderName = bidderSelect?.value || '';
+    const bidAmount = parseFloat(amountInput?.value) || 0;
+    
+    if (!bidderName || !this.selectedPlayer()) {
+      console.error('Cannot place bid: missing bidder name or selected player');
       return;
     }
 
-    // Update player bid and bidder
-    const updatedPlayers: Player[] = [...this.players()];
-    updatedPlayers[playerIndex].bidder = bidderName;
-    updatedPlayers[playerIndex].amount = newAmount;
-    this.players.set(updatedPlayers);
+    // Check budget constraint
+    const managerIndex = this.managers().findIndex((m: Manager) => m.name === bidderName);
+    if (managerIndex !== -1) {
+      const managerId = this.managers()[managerIndex].id;
+      const budgetItem = this.budget()?.find((b: BudgetItem) => b.manager_id === managerId);
+      const managerBudget = budgetItem?.amount || 0;
+      
+      // Find current total spent on players for this manager
+      const currentSpent = this.players()
+        .filter(p => p.bidder === bidderName)
+        .reduce((sum, p) => sum + p.amount, 0);
+      
+      if (currentSpent + bidAmount > managerBudget) {
+        console.error(`Manager ${bidderName} exceeded budget`);
+        alert(`Cannot place this bid. Manager ${bidderName} has exceeded their budget.`);
+        return;
+      }
+    }
 
-    // Filter players again to reflect changes - the computed will handle this automatically
+    // Find and update the player in the signal array
+    const playersArray = this.players();
+    let playerIndex = -1;
     
-    // Update budget display
-    console.log('Player awarded to:', bidderName, 'at amount', newAmount);
+    for (let i = 0; i < playersArray.length; i++) {
+      if (playersArray[i].id === this.selectedPlayer()?.id) {
+        playerIndex = i;
+        break;
+      }
+    }
+    
+    if (playerIndex !== -1) {
+      const player = playersArray[playerIndex];
+      // Update the player with new bid info
+      const updatedPlayer = { ...player, bidder: bidderName, amount: bidAmount };
+      
+      // Create a new array with updated player and update signal
+      this.players.set([...playersArray.slice(0, playerIndex), updatedPlayer, ...playersArray.slice(playerIndex + 1)]);
+      
+      console.log(`Bid placed successfully! Player ${player.name} is now owned by ${bidderName} for $${bidAmount}`);
+      alert(`Congratulations! Successfully bid $${bidAmount} on ${player.name} (${player.code}) to ${bidderName}!`);
+      
+      // Close the dialog after a short delay to see the alert
+      setTimeout(() => {
+        if (dialog) {
+          dialog.close();
+          this.selectedPlayer.set(undefined);
+        }
+      }, 1500);
+    }
   }
 
   managerBudget(bidderName: string): number {
     const managerIndex = this.managers().findIndex((m: Manager) => m.name === bidderName);
     if (managerIndex === -1) return 0;
     
-    const budgetItem = this.budget()?.find((b: BudgetItem) => b.manager_id === managerIndex);
+    const managerId = this.managers()[managerIndex].id;
+    const budgetItem = this.budget()?.find((b: BudgetItem) => b.manager_id === managerId);
     return budgetItem?.amount || 0;
-  }
-
-  // Helper to get manager name from player bidder
-  managerNameForPlayer(player: Player): string {
-    const manager = this.managers().find(m => m.name === player.bidder);
-    return manager ? manager.name : '';
   }
 
   onBidderChange(event: Event): void {

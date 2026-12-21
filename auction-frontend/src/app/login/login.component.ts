@@ -81,6 +81,10 @@ export class Login {
     }, 500);
   }
 
+  navigateToAuction(): void {
+    this.router.navigate(['/auction']);
+  }
+  
   get isLoggedIn(): boolean {
     return !!this.authService.getCurrentUser();
   }

@@ -14,14 +14,16 @@ export interface Player {
 }
 
 export interface BudgetItem {
-  manager_id: number;
-  team_name: string;
+  manager_id: string;
+  team_name?: string;
   amount: number;
 }
 
 export interface Manager {
-  id: number;
+  id: string;
   name: string;
+  team?: string;
+  color?: string;
 }
 
 @Injectable({
