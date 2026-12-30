@@ -7,16 +7,19 @@ Include a drop for the different seasons
 
 Home Page:
   Track Trades
+    this will not update the auction, but will update the roster page
   Nice to have: overview different information like standings
 
 Auction draft:
-  Display each player
+  Display each baseball player
     include stadiums for managers league
-  Budget displayed and decrements
+  Budget displayed and decrements when bidding
   live page refresh after bids are made
   lock players when the bidding completes
   won auctions will auto populate in the managers roster
-    we will need a trade center
+  Draft result?
+    players are moved to the roster
+    store bidding information
 
 Teams:
   Display teams
