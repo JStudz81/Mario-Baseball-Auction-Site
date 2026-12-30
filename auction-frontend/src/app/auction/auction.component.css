@@ -37,6 +37,51 @@
   color: #c4553a;
 }
 
+.user-info {
+  padding: 0.75rem;
+  background: linear-gradient(135deg, #e8f4f8 0%, #e3f0ff 100%);
+  border-radius: 8px;
+  border-left: 3px solid #4a90d9;
+}
+
+.user-label {
+  margin: 0 0 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #5a7d9a;
+}
+
+.user-name {
+  display: block;
+  font-family: 'Lilita One', cursive;
+  font-size: 1.2rem;
+  color: #1a3a5a;
+  margin: 0 0 0.1rem;
+}
+
+.user-team {
+  display: block;
+  font-size: 0.85rem;
+  color: #4a7c9a;
+  margin: 0 0 0.1rem;
+}
+
+.user-league {
+  display: block;
+  font-size: 0.75rem;
+  color: #6a8b9a;
+  font-style: italic;
+}
+
+.user-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #8a9aa0;
+  font-style: italic;
+}
+
 .field {
   display: flex;
   flex-direction: column;

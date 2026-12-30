@@ -4,6 +4,7 @@ import { DataService } from '../data-manager.service';
 import { FormsModule } from '@angular/forms';
 
 import type { Manager, Player, BudgetItem, League } from '../data-manager.service';
+import { AuthService, User } from '../services/auth.service';
 
 export type { Player, BudgetItem };
 
@@ -28,6 +29,7 @@ export class AuctionComponent {
   bidding = signal(false);
   searchQuery = signal('');
   playersLoaded = signal(false);
+  currentUser = signal<User | null>(null);
 
   managersInLeague = computed(() =>
     this.managers().filter((manager) => manager.league_id === this.selectedLeague())
@@ -46,7 +48,7 @@ export class AuctionComponent {
     return [...source].sort((a, b) => b.amount - a.amount);
   });
 
-  constructor(private dataService: DataService) {}
+  constructor(private dataService: DataService, private authService: AuthService) {}
 
   ngOnInit(): void {
     this.dataService.getLeagues().subscribe({
@@ -68,6 +70,10 @@ export class AuctionComponent {
       next: (data) => this.managers.set(data),
       error: () => this.loadError.set('Could not load managers. Start the auction server and refresh.')
     });
+
+    // Load current authenticated user
+    this.currentUser.set(this.authService.getCurrentUser())
+    console.log(this.currentUser())
 
     this.loadPlayers();
   }
@@ -140,10 +146,25 @@ export class AuctionComponent {
       this.bidError.set('Choose a player first.');
       return;
     }
+    
+    console.log(this.currentUser())
+    // Check if user is authenticated - only allow bids from logged-in user's manager
+    if (!this.currentUser()) {
+      this.bidError.set('You must be logged in to place a bid. Please login with your account.');
+      return;
+    }
+
     if (!bidderName) {
       this.bidError.set('Choose a manager.');
       return;
     }
+    
+    // Validate that the selected bidder matches the authenticated user's manager
+    if (bidderName !== this.currentUser()?.username) {
+      this.bidError.set(`Only ${this.currentUser()?.username} can place bids for this account.`);
+      return;
+    }
+
     if (!Number.isInteger(bidAmount) || bidAmount < this.minimumBid(player)) {
       this.bidError.set(`Enter a whole dollar amount of at least $${this.minimumBid(player)}.`);
       return;

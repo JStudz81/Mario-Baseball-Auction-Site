@@ -2,6 +2,21 @@
   <aside class="sidebar">
     <h2 class="sidebar-title">Auction Draft</h2>
 
+    <!-- Show logged-in user info if authenticated -->
+    @if (currentUser()) {
+      <div class="user-info">
+        <p class="user-label">Logged in as:</p>
+        <span class="user-name">{{ currentUser()?.username }}</span>
+        <span class="user-team">{{ currentUser()?.team }}</span>
+        <span class="user-league">{{ currentUser()?.league }}</span>
+      </div>
+    } @else {
+      <div class="user-info">
+        <p class="user-label">Not logged in</p>
+        <p class="user-note">Please login to place bids</p>
+      </div>
+    }
+
     <label class="field" for="league-select">
       <span class="field-label">League</span>
       <select
@@ -127,9 +142,20 @@
         (ngModelChange)="selectedBidder.set($event)"
         name="bidder"
       >
-        <option value="">Select your team...</option>
-        @for (manager of managersInLeague(); track manager.id) {
-          <option [value]="manager.name">{{ manager.name }} — {{ manager.team }}</option>
+        @if (currentUser()) {
+          <!-- Only show the logged-in user's manager -->
+          <option [value]="currentUser()?.username">{{ currentUser()?.username }} — {{ currentUser()?.team }}</option>
+        } @else {
+          <!-- Show all managers but only allow own team to be selected -->
+          <option value="">Select your team...</option>
+          @for (manager of managersInLeague(); track manager.id) {
+            <option [value]="manager.name" [disabled]="manager.name !== currentUser()?.username">
+              {{ manager.name }} — {{ manager.team }}
+              @if (manager.name === currentUser()?.username) {
+                (You)
+              }
+            </option>
+          }
         }
       </select>
     </label>

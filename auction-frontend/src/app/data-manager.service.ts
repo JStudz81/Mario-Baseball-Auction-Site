@@ -2,6 +2,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, BehaviorSubject, tap, map } from 'rxjs';
+import { AuthService } from './services/auth.service';
 
 export interface Player {
   id: string | number;
@@ -63,7 +64,7 @@ export class DataService {
   private managersSubject = new BehaviorSubject<Manager[]>([]);
   private leaguesSubject = new BehaviorSubject<any[]>([]);
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, private authService: AuthService) {}
 
   getPlayers(leagueId = 'main'): Observable<Player[]> {
     return this.http.get<Player[]>(`${this.apiUrl}/players?league=${encodeURIComponent(leagueId)}`).pipe(
@@ -73,11 +74,14 @@ export class DataService {
   }
 
   placeBid(playerId: string | number, bidder: string, amount: number, leagueId: string): Observable<BidResult> {
+    console.log(this.authService.getCurrentUser());
+    
     return this.http.post<BidResult>(`${this.apiUrl}/api/bids/place`, {
       player_id: playerId,
       bidder,
       amount,
       league_id: leagueId,
+      token: this.authService.getCurrentUser()?.token
     }).pipe(
       map(result => ({
         ...result,

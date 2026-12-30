@@ -34,6 +34,7 @@ export class AuthService {
         const user = data.user as User;
         this.currentUserSubject.next(user);
         
+        sessionStorage.setItem('user', JSON.stringify(user));
         // Store token in sessionStorage for persistence across page reloads
         sessionStorage.setItem(this.STORAGE_KEY, JSON.stringify({
           token: data.token,
@@ -90,6 +91,8 @@ export class AuthService {
         const user = data.user as User;
         this.currentUserSubject.next(user);
         
+        sessionStorage.setItem('user', JSON.stringify(user));
+
         // Store token in sessionStorage for persistence across page reloads
         sessionStorage.setItem(this.STORAGE_KEY, JSON.stringify({
           token: data.token,
@@ -113,9 +116,11 @@ export class AuthService {
 
   getCurrentUser(): User | null {
     const stored = sessionStorage.getItem(this.STORAGE_KEY);
+    const rawUser = sessionStorage.getItem('user');
+    const storedUser = rawUser ? JSON.parse(rawUser) : null;
     
     // Get the current user from behavior subject (set during login/register)
-    const currentUser = this.currentUserSubject.value;
+    const currentUser = storedUser;
     
     // If we have a user in memory, return it with merged token data
     if (currentUser) {
@@ -148,4 +153,5 @@ export class AuthService {
     }
   }
 }
+
 

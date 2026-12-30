@@ -116,14 +116,36 @@ app.post('/auth/login', async (req, res) => {
   }
 });
 
-app.get('/auth/me', (req, res) => {
+app.get('/auth/me', async (req, res) => {
   if (!req.session.token) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
   
-  res.json({ 
-    user: { id: Date.now(), name: req.session.name } 
-  });
+  // Get manager info from session - the manager name is stored in session
+  const managerName = req.session.team; // team contains the manager name for lookup
+  const league = req.session.league;
+  
+  try {
+    const managers = await getManagersByLeague(league);
+    const manager = managers.find(m => m.name === managerName);
+    
+    if (manager) {
+      res.json({
+        user: {
+          id: manager.id,
+          name: manager.name,
+          team: manager.team,
+          league: manager.league_id
+        }
+      });
+    } else {
+      // Manager not found in database - could be stale session
+      return res.status(401).json({ error: 'Manager not found for this account' });
+    }
+  } catch (err) {
+    console.error('Error fetching manager info:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
 });
 
 app.post('/auth/logout', (req, res) => {
@@ -266,13 +288,45 @@ app.delete('/api/auction-items/:id', async (req, res) => {
   }
 });
 
-// Bids endpoint
+// Bids endpoint - requires authentication and validates bidder matches logged-in user
 app.post('/api/bids/place', async (req, res) => {
   try {
+    console.log(req.body)
+    // Check if user is authenticated
+    if (!req.body.token) {
+      return res.status(401).json({ error: 'Authentication required. Please login first.' });
+    }
+
+    // Get the authenticated user's manager info
+    const { getManagersByLeague } = require('./database');
+    const league = req.body.league_id;
+    const managerName = req.body.bidder;
+    
+    let manager;
+    try {
+      const managers = await getManagersByLeague(league);
+      manager = managers.find(m => m.name === managerName);
+      
+      if (!manager) {
+        return res.status(403).json({ error: 'Manager not found for this account' });
+      }
+    } catch (err) {
+      console.error('Error fetching manager info:', err);
+      return res.status(500).json({ error: 'Server error' });
+    }
+
     const { player_id, bidder, amount, league_id } = req.body;
 
     if (!player_id || !bidder || typeof amount !== 'number') {
       return res.status(400).json({ error: 'Missing required fields: player_id, bidder, amount' });
+    }
+
+    // Validate that the bidder matches the authenticated user's manager
+    if (bidder !== manager.name) {
+      return res.status(403).json({
+        error: `Only ${manager.name} can place bids for this account.`,
+        allowedBidder: manager.name
+      });
     }
 
     const result = await placeValidatedBid({
