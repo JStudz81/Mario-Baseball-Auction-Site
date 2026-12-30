@@ -1,1 +1,49 @@
 Planning
+
+Need a drop down for league selection 
+Include a drop for the different seasons
+  This will allow us to track the different seasons results w/o pulling the info into the history tab
+
+
+Home Page:
+  Track Trades
+
+Auction draft:
+  Display each player
+    include stadiums for managers league
+  Budget displayed and decrements
+  live page refresh after bids are made
+  lock players when the bidding completes
+
+Teams:
+  Display teams
+  manager teams need to display
+    position
+    captian
+    stadium
+  Nice to have: click in to see specific players stats
+
+  Schedule:
+    Display current weeks scores and match
+    Review past and future games as well
+    Have a drop down per week? page will then display all games for that specific week
+      Would this pull in all leagues? or just the league based on the main league drop down
+
+  Standings:
+    Record
+    RF
+    RA
+    Run dif
+
+  Stats:
+    Cancat of all players current stats
+      this information would be the same for all leagues
+    Nice to have: filter and sort by different values
+
+    Playoffs:
+      Tracks current standing and has a bracket that can be interact with to complete playoffs. 
+        This will need to track the scores of the game and display the different team logos
+
+      Nice to have History:
+        This will be handled more as a leaderboard since we will have the different years as a drop down
+        This can show information like top 10 batting averages from a season, most HR in a season
