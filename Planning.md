@@ -7,6 +7,7 @@ Include a drop for the different seasons
 
 Home Page:
   Track Trades
+  Nice to have: overview different information like standings
 
 Auction draft:
   Display each player
@@ -14,6 +15,8 @@ Auction draft:
   Budget displayed and decrements
   live page refresh after bids are made
   lock players when the bidding completes
+  won auctions will auto populate in the managers roster
+    we will need a trade center
 
 Teams:
   Display teams
@@ -44,6 +47,6 @@ Teams:
       Tracks current standing and has a bracket that can be interact with to complete playoffs. 
         This will need to track the scores of the game and display the different team logos
 
-      Nice to have History:
-        This will be handled more as a leaderboard since we will have the different years as a drop down
-        This can show information like top 10 batting averages from a season, most HR in a season
+     Nice to have History:
+      This will be handled more as a leaderboard since we will have the different years as a drop down
+      This can show information like top 10 batting averages from a season, most HR in a season
