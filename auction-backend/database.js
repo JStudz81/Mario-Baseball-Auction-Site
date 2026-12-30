@@ -51,10 +51,10 @@ async function initDB() {
 
   await run(`CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT UNIQUE NOT NULL,
-    email TEXT UNIQUE NOT NULL,
+    username TEXT UNIQUE NOT NULL,
     password TEXT NOT NULL,
     team TEXT NOT NULL,
+    league_id TEXT NOT NULL DEFAULT 'main',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
 
@@ -80,6 +80,7 @@ async function initDB() {
   await run('CREATE TABLE IF NOT EXISTS patches (player_id TEXT, patch_description TEXT)');
   await run('CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, label TEXT)');
   await run('CREATE TABLE IF NOT EXISTS managers (id TEXT PRIMARY KEY, name TEXT, team TEXT, color TEXT, league_id TEXT)');
+  await ensureColumn('managers', 'user_id', 'INTEGER REFERENCES users(id)');
   await run('CREATE TABLE IF NOT EXISTS budget (amount REAL, manager_id TEXT)');
 
   // Earlier boots inserted budget and patch rows on every start because those
@@ -88,6 +89,12 @@ async function initDB() {
     SELECT MIN(rowid) FROM budget GROUP BY manager_id
   )`);
   await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_manager ON budget(manager_id)');
+
+  // Initialize budgets for all managers that don't have one yet
+  const existingManagers = await all('SELECT id FROM managers WHERE id NOT IN (SELECT manager_id FROM budget)');
+  for (const manager of existingManagers) {
+    await run('INSERT OR IGNORE INTO budget (amount, manager_id) VALUES (?, ?)', [200, manager.id]);
+  }
   await run(`DELETE FROM patches WHERE rowid NOT IN (
     SELECT MIN(rowid) FROM patches GROUP BY player_id
   )`);
@@ -123,6 +130,19 @@ async function initDB() {
       );
     }
   }
+
+  // Link any registered users that don't have a manager row yet (accounts
+  // created before the link existed, or a registration that crashed between
+  // inserting the user and the manager). Registered-user managers get an
+  // id of 'user-<users.id>', which cannot collide with the seeded ids.
+  await run(`
+    INSERT INTO managers (id, name, team, league_id, user_id)
+    SELECT 'user-' || u.id, u.username, u.team, u.league_id, u.id
+    FROM users u
+    WHERE NOT EXISTS (SELECT 1 FROM managers m WHERE m.user_id = u.id)
+  `);
+  // Enforce at most one manager per linked user; seeded managers keep user_id NULL.
+  await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_managers_user ON managers(user_id)');
 }
 
 async function queryDB(sql, params) {
@@ -324,5 +344,15 @@ async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 
   };
 }
 
+async function getManagersByLeague(league_id = 'main') {
+  return all(
+    `SELECT id, name, team, color, league_id
+     FROM managers
+     WHERE lower(league_id) = lower(?)
+     ORDER BY name`,
+    [league_id]
+  );
+}
+
 module.exports = { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
-                   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError };
+                   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague };

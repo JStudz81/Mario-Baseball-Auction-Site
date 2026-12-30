@@ -1,6 +1,6 @@
 /** Manager/Team representative */
 export interface ManagerModel {
-  id: number;
+  id: string;
   name: string;
   email: string;
   team?: string;

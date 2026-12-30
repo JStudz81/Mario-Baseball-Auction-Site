@@ -3,9 +3,9 @@ import { Player as BackendPlayer } from '../auction/auction.component';
 /** User/Auth Model */
 export interface User {
   id: number;
-  name: string;
-  email?: string;
+  username: string;
   team: string;
+  league: string;
   token: string;
 }
 

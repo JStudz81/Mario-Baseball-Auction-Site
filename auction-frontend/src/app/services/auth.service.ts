@@ -5,9 +5,9 @@ const BACKEND_URL = 'http://localhost:3000';
 
 export interface User {
   id: number;
-  name: string;
-  email?: string;
+  username: string;
   team: string;
+  league: string;
   token: string;
 }
 
@@ -20,12 +20,12 @@ export class AuthService {
 
   constructor() {}
 
-  async login(email: string, password: string): Promise<{ success: boolean; user?: User; error?: string }> {
+  async login(username: string, password: string): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
       const response = await fetch(`${BACKEND_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ username, password }),
       });
 
       const data = await response.json();
@@ -50,14 +50,14 @@ export class AuthService {
     }
   }
 
-  async register(name: string, email: string, password: string, team: string): Promise<{ 
-    success: boolean; user?: User; error?: string 
+  async register(username: string, password: string, team: string, league: string): Promise<{
+    success: boolean; user?: User; error?: string
   }> {
     try {
       const response = await fetch(`${BACKEND_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, team }),
+        body: JSON.stringify({ username, password, team, league }),
       });
 
       const data = await response.json();
@@ -74,14 +74,14 @@ export class AuthService {
     }
   }
 
-  async loginWithUsername(username: string, password: string): Promise<{ 
-    success: boolean; user?: User; error?: string 
+  async loginWithUsername(username: string, password: string): Promise<{
+    success: boolean; user?: User; error?: string
   }> {
     try {
       const response = await fetch(`${BACKEND_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: username, password }),
+        body: JSON.stringify({ username, password }),
       });
 
       const data = await response.json();
@@ -140,7 +140,7 @@ export class AuthService {
       
       // Token exists but user is not in behavior subject (edge case)
       // This shouldn't happen in normal flow, but handle it gracefully
-      return { id: 0, name: '', team: '', token: tokenData.token };
+      return { id: 0, username: '', team: '', league: '', token: tokenData.token };
     } catch (error) {
       console.error('Error parsing session storage:', error);
       this.logout();
@@ -148,3 +148,4 @@ export class AuthService {
     }
   }
 }
+

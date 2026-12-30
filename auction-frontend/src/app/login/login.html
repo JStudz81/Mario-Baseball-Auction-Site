@@ -6,30 +6,48 @@
     <!-- Registration Form -->
     <div *ngIf="showRegistrationForm" class="form-group">
       <p>Create an account</p>
-      <input 
-        type="text" 
-        id="reg-name" 
-        [(ngModel)]="loginForm.name" 
-        name="reg-name"
-        placeholder="Name (display name for your account)"
+      <input
+        type="text"
+        id="reg-username"
+        [(ngModel)]="loginForm.username"
+        name="reg-username"
+        placeholder="Username (display name for your account)"
         required
         [disabled]="isLoading"
         class="form-input"
       />
-      <input 
-        type="text" 
-        id="reg-email" 
-        [(ngModel)]="loginForm.email" 
-        name="reg-email"
-        placeholder="Email (used for login)"
+      <select
+        id="reg-league"
+        [(ngModel)]="loginForm.league"
+        name="reg-league"
         required
         [disabled]="isLoading"
         class="form-input"
-      />
-      <input 
-        type="password" 
-        id="reg-password" 
-        [(ngModel)]="loginForm.password" 
+      >
+        <option value="" disabled selected>Select your league</option>
+        <option *ngFor="let league of leagues" [value]="league">{{ league }}</option>
+      </select>
+      
+      <!-- Team dropdown that appears after selecting a league -->
+      <div *ngIf="loginForm.league && teamsForLeagues[loginForm.league]" class="form-group">
+        <label for="reg-team-select" class="form-label">Available Teams</label>
+        <select
+          id="reg-team-select"
+          [(ngModel)]="loginForm.team"
+          name="reg-team"
+          required
+          [disabled]="isLoading"
+          class="form-input"
+        >
+          <option value="" disabled selected>Select your team</option>
+          <option *ngFor="let team of teamsForLeagues[loginForm.league]" [value]="team">{{ team }}</option>
+        </select>
+      </div>
+
+      <input
+        type="password"
+        id="reg-password"
+        [(ngModel)]="loginForm.password"
         name="reg-password"
         placeholder="Password (min 6 characters)"
         required
@@ -37,10 +55,10 @@
         [disabled]="isLoading"
         class="form-input"
       />
-      <input 
-        type="text" 
-        id="reg-team" 
-        [(ngModel)]="loginForm.team" 
+      <input
+        type="text"
+        id="reg-team"
+        [(ngModel)]="loginForm.team"
         name="reg-team"
         placeholder="Team name"
         required
@@ -56,13 +74,13 @@
     <div *ngIf="!showRegistrationForm">
       <form (ngSubmit)="login()">
         <div class="form-group">
-          <label for="email" class="form-label">Email</label>
-          <input 
-            type="text" 
-            id="email" 
-            [(ngModel)]="loginForm.email" 
-            name="email"
-            placeholder="Enter your email for login"
+          <label for="username" class="form-label">Username</label>
+          <input
+            type="text"
+            id="username"
+            [(ngModel)]="loginForm.username"
+            name="username"
+            placeholder="Enter your username for login"
             required
             [disabled]="isLoading"
             class="form-input"
@@ -71,10 +89,10 @@
 
         <div class="form-group">
           <label for="password" class="form-label">Password</label>
-          <input 
-            type="password" 
-            id="password" 
-            [(ngModel)]="loginForm.password" 
+          <input
+            type="password"
+            id="password"
+            [(ngModel)]="loginForm.password"
             name="password"
             placeholder="Enter your password"
             required
@@ -87,8 +105,8 @@
           {{ errorMessage }}
         </div>
 
-        <button 
-          type="submit" 
+        <button
+          type="submit"
           [disabled]="isLoading"
           class="login-button"
         >
@@ -103,8 +121,8 @@
 
     <div *ngIf="isLoggedIn" class="user-info">
       <span>
-        Logged in as: <strong>{{ authService.getCurrentUser()?.name }}</strong> 
-        ({{ authService.getCurrentUser()?.team }})
+        Logged in as: <strong>{{ authService.getCurrentUser()?.username }}</strong>
+        ({{ authService.getCurrentUser()?.team }}) - {{ authService.getCurrentUser()?.league }}
       </span>
       <button 
         (click)="logout()"

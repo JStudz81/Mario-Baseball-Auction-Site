@@ -88,40 +88,19 @@ const PATCHES = {
 
 const LEAGUES = [
   {
-    id: "main",
+    id: "Main",
     label: "Main",
-    managers: [
-      { id: "bob", name: "Bob", team: "Blue Shell Bombers", color: "#2f6fbe" },
-      { id: "nate", name: "Nate", team: "Daisy Cruise Swingers", color: "#e39b2b" },
-      { id: "jack", name: "Jack", team: "Koopa Cape Cloud Chasers", color: "#2f8f4e" },
-      { id: "cobie", name: "Cobie", team: "Sherbert Land Frozen Ropes", color: "#3aa0c8" },
-      { id: "alex", name: "Alex", team: "Rainbow Road Drifters", color: "#7a3eae" },
-      { id: "adam", name: "Adam", team: "RGB(y) Guy's", color: "#d64545" },
-    ],
+    managers: [],
   },
   {
-    id: "fantasy",
+    id: "Fantasy",
     label: "Fantasy",
-    managers: [
-      { id: "jason", name: "Jason", team: "TN", color: "#2f6fbe" },
-      { id: "brandon", name: "Brandon", team: "TN", color: "#e39b2b" },
-      { id: "dawsun", name: "Dawsun", team: "TN", color: "#2f8f4e" },
-      { id: "trevor", name: "Trevor", team: "TN", color: "#3aa0c8" },
-      { id: "johnny", name: "Johnny", team: "TN", color: "#7a3eae" },
-      { id: "klim", name: "Klim", team: "TN", color: "#d64545" },
-    ],
+    managers: [],
   },
   {
-    id: "noob",
+    id: "Noob",
     label: "Noob",
-    managers: [
-      { id: "colin", name: "Colin", team: "TN", color: "#2f6fbe" },
-      { id: "bj", name: "Bj", team: "TN", color: "#e39b2b" },
-      { id: "caleb", name: "Caleb", team: "TN", color: "#2f8f4e" },
-      { id: "ty", name: "Ty", team: "TN", color: "#3aa0c8" },
-      { id: "yuteng", name: "Yuteng", team: "TN", color: "#7a3eae" },
-      { id: "joe", name: "Joe", team: "TN", color: "#d64545" },
-    ],
+    managers: [],
   },
 ];
 

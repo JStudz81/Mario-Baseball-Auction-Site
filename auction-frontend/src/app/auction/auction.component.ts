@@ -64,7 +64,7 @@ export class AuctionComponent {
       error: () => this.loadError.set('Could not load budgets. Start the auction server and refresh.')
     });
 
-    this.dataService.getManagers().subscribe({
+    this.dataService.getManagersByLeague(this.selectedLeague()).subscribe({
       next: (data) => this.managers.set(data),
       error: () => this.loadError.set('Could not load managers. Start the auction server and refresh.')
     });

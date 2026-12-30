@@ -107,6 +107,12 @@ export class DataService {
     );
   }
 
+  getManagersByLeague(leagueId: string): Observable<Manager[]> {
+    return this.http.get<Manager[]>(`${this.apiUrl}/leagues/${encodeURIComponent(leagueId)}/managers`).pipe(
+      tap(managers => this.managersSubject.next(managers))
+    );
+  }
+
   getManagers(): Observable<Manager[]> {
     return this.http.get<Manager[]>(this.apiUrl + '/managers').pipe(
       tap(managers => this.managersSubject.next(managers))

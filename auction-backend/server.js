@@ -1,5 +1,5 @@
 const express = require('express');
-const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, getBidHistory, getPlayersForLeague, placeValidatedBid } = require('./database');
+const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, getBidHistory, getPlayersForLeague, placeValidatedBid, getManagersByLeague } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
@@ -23,54 +23,68 @@ app.use(session({
 
 const db = new sqlite3.Database('sqlite.db');
 
+// Promise wrapper around a prepared INSERT that resolves with the new row id.
+function insert(sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.prepare(sql).run(...params, function (err) {
+      if (err) return reject(err);
+      resolve(this.lastID);
+    });
+  });
+}
+
 // Auth routes
 app.post('/auth/register', async (req, res) => {
-  const { name, email, password, team } = req.body;
+  const { username, password, team, league } = req.body;
   
-  if (!name || !email || !password || !team) {
+  if (!username || !password || !team || !league) {
     return res.status(400).json({ error: 'All fields are required' });
   }
 
   try {
-    // Check for existing account by name or email
-    const rows = await queryDB('SELECT id FROM users WHERE name = ? OR email = ?', [name, email]);
+    // Check for existing account by username
+    const rows = await queryDB('SELECT id FROM users WHERE username = ?', [username]);
     if (rows.length > 0) {
-      return res.status(409).json({ error: 'Account with this name or email already exists' });
+      return res.status(409).json({ error: 'Account with this username already exists' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
     
-    // Insert new user
-    const stmt = db.prepare('INSERT INTO users (name, email, password, team) VALUES (?, ?, ?, ?)');
-    stmt.run(name, email, hashedPassword, team, function(err) {
-      if (err) {
-        if (err.message.includes('UNIQUE constraint failed')) {
-          return res.status(409).json({ error: 'Account with this name or email already exists' });
-        }
-        console.error('Registration error:', err);
-        return res.status(500).json({ error: 'Server error during registration' });
-      }
-      
-      // Return user data without password for security
-      const userData = queryDB('SELECT id, name, email, team FROM users WHERE id = ?', [this.lastID]);
-      res.status(201).json({ message: 'Registration successful', user: userData[0] });
-    });
+    // Insert new user and capture the generated id
+    const userId = await insert('INSERT INTO users (username, password, team, league_id) VALUES (?, ?, ?, ?)',
+      [username, hashedPassword, team, league]);
+
+    // Create the linked manager record with the correct league_id
+    const managerId = `user-${userId}`;
+    await insert('INSERT INTO managers (id, name, team, league_id, user_id) VALUES (?, ?, ?, ?, ?)',
+      [managerId, username, team, league, userId]);
+    
+    // Initialize budget for new manager - use INSERT OR IGNORE to handle unique constraint
+    await insert('INSERT OR IGNORE INTO budget (amount, manager_id) VALUES (?, ?)',
+      [200, managerId]);
+    
+    // Return user data without password for security
+    const userData = await queryDB('SELECT id, username, team, league_id FROM users WHERE id = ?', [userId]);
+    res.status(201).json({ message: 'Registration successful', user: userData[0] });
   } catch (error) {
+    if (error.message.includes('UNIQUE constraint failed')) {
+      return res.status(409).json({ error: 'Account with this username already exists' });
+    }
     console.error('Registration error:', error);
     res.status(500).json({ error: 'Server error during registration' });
   }
 });
 
 app.post('/auth/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { username, password } = req.body;
   
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Username and password are required' });
   }
   
   try {
-    // Find user by email
-    const rows = await queryDB('SELECT id, name, team, password FROM users WHERE email = ?', [email]);
+    // Find user by username
+    const rows = await queryDB('SELECT id, username, team, league_id, password FROM users WHERE username = ?', [username]);
     
     if (rows.length === 0) {
       return res.status(401).json({ error: 'Invalid credentials' });
@@ -87,12 +101,13 @@ app.post('/auth/login', async (req, res) => {
     
     // Create JWT token and session
     req.session.token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '24h' });
-    req.session.name = user.name;
+    req.session.username = user.username;
     req.session.team = user.team;
+    req.session.league = user.league_id;
     
-    res.json({ 
+    res.json({
       message: 'Login successful',
-      user: { id: user.id, name: user.name, team: user.team },
+      user: { id: user.id, username: user.username, team: user.team, league: user.league_id },
       token: req.session.token
     });
   } catch (error) {
@@ -146,12 +161,26 @@ app.get('/leagues', async (req, res) => {
   }
 });
 
+app.get('/leagues/:leagueId/managers', async (req, res) => {
+  try {
+    const leagueId = req.params.leagueId;
+    console.log(`Fetching managers for leagueId: ${leagueId}`);
+
+    const rows = await getManagersByLeague(leagueId);
+    res.json(rows);
+  } catch (error) {
+    console.error('Error fetching managers for leagueId:', error);
+    res.status(500).json({ error: 'Database error', details: error.message });
+  }
+});
+
 app.get('/managers', async (req, res) => {
   try {
     const rows = await queryDB('SELECT * FROM managers');
     res.json(rows);
   } catch (error) {
-    res.status(500).json({ error: 'Database error' });
+    console.error('Error fetching managers:', error);
+    res.status(500).json({ error: 'Database error', details: error.message });
   }
 });
 

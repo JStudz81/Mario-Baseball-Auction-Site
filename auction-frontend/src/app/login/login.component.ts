@@ -13,27 +13,58 @@ import { AuthService } from '../services/auth.service';
 })
 export class Login {
   loginForm: any = {
-    name: '',
-    email: '',
+    username: '',
     password: '',
-    team: ''
+    team: '',
+    league: ''
   };
   
   errorMessage: string | null = null;
   isLoading: boolean = false;
   showRegistrationForm: boolean = false;
+  leagues: string[] = [];
+  teamsForLeagues: Record<string, string[]> = {};
 
   constructor(
     private authService: AuthService,
     private router: Router
-  ) {}
+  ) {
+    // Fetch available leagues on init
+    this.loadLeagues();
+  }
+
+  async loadLeagues(): Promise<void> {
+    try {
+      const response = await fetch('http://localhost:3000/leagues');
+      if (response.ok) {
+        const data = await response.json();
+        this.leagues = data.map((l: any) => l.label);
+      }
+    } catch (error) {
+      console.error('Failed to load leagues:', error);
+    }
+  }
+
+  async loadTeamsForLeague(league: string): Promise<void> {
+    try {
+      const response = await fetch(`http://localhost:3000/leagues/${encodeURIComponent(league)}/managers`);
+      if (response.ok) {
+        const data = await response.json();
+        this.leaguesTeams[league] = data.map((m: any) => m.team).filter((t: string) => t);
+      }
+    } catch (error) {
+      console.error('Failed to load teams for league:', error);
+    }
+  }
+
+  leaguesTeams: Record<string, string[]> = {};
 
   async login(): Promise<void> {
     this.isLoading = true;
     this.errorMessage = null;
     
     const result = await this.authService.login(
-      this.loginForm.email,
+      this.loginForm.username,
       this.loginForm.password
     );
     
@@ -50,16 +81,19 @@ export class Login {
   }
 
   async register(): Promise<void> {
-    if (!this.loginForm.name || !this.loginForm.email || !this.loginForm.password || !this.loginForm.team) {
+    if (!this.loginForm.username || !this.loginForm.password || !this.loginForm.team || !this.loginForm.league) {
       this.errorMessage = 'All fields are required';
       return;
     }
 
+    // Load teams for the selected league to populate the team dropdown
+    await this.loadTeamsForLeague(this.loginForm.league);
+
     const result = await this.authService.register(
-      this.loginForm.name,
-      this.loginForm.email,
+      this.loginForm.username,
       this.loginForm.password,
-      this.loginForm.team
+      this.loginForm.team,
+      this.loginForm.league
     );
     
     if (result.success) {
@@ -73,7 +107,7 @@ export class Login {
 
   logout(): void {
     this.authService.logout();
-    this.loginForm = { name: '', email: '', password: '', team: '' };
+    this.loginForm = { username: '', password: '', team: '', league: '' };
     this.errorMessage = null;
     // Navigate back to login after logout
     setTimeout(() => {
