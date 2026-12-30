@@ -19,7 +19,7 @@ export class AuctionComponent {
   managers = signal<Manager[]>([]);
   budget = signal<BudgetItem[]>([]);
   leagues = signal<League[]>([]);
-  selectedLeague = signal('main');
+  selectedLeague = signal('Main');
   selectedPlayer = signal<Player | undefined>(undefined);
   selectedBidder = signal('');
   bidAmount = signal(1);
@@ -79,6 +79,10 @@ export class AuctionComponent {
     this.selectedLeague.set(leagueId);
     this.playersLoaded.set(false);
     this.loadPlayers();
+    this.dataService.getManagersByLeague(this.selectedLeague()).subscribe({
+      next: (data) => this.managers.set(data),
+      error: () => this.loadError.set('Could not load managers. Start the auction server and refresh.')
+    });
   }
 
   loadPlayers(): void {
