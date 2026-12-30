@@ -20,6 +20,11 @@ Auction draft:
   Draft result?
     players are moved to the roster
     store bidding information
+  Nice to have: Have a player on the block for bidding
+    incorporated time
+    auto lock at the end of timer
+    admin selects the player that will be bid on
+    two players can not be bid on at the same time
 
 Teams:
   Display teams
@@ -40,16 +45,17 @@ Teams:
     RF
     RA
     Run dif
+    Nice to have: W and L streak
 
   Stats:
     Cancat of all players current stats
       this information would be the same for all leagues
     Nice to have: filter and sort by different values
 
-    Playoffs:
-      Tracks current standing and has a bracket that can be interact with to complete playoffs. 
-        This will need to track the scores of the game and display the different team logos
+  Playoffs:
+   Tracks current standing and has a bracket that can be interact with to complete playoffs. 
+     This will need to track the scores of the game and display the different team logos
 
-     Nice to have History:
-      This will be handled more as a leaderboard since we will have the different years as a drop down
-      This can show information like top 10 batting averages from a season, most HR in a season
+  Nice to have History:
+    This will be handled more as a leaderboard since we will have the different years as a drop down
+     This can show information like top 10 batting averages from a season, most HR in a season
