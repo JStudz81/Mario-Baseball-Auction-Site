@@ -1,16 +1,24 @@
 // data-manager.service.ts
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, BehaviorSubject, tap } from 'rxjs';
+import { Observable, BehaviorSubject, tap, map } from 'rxjs';
 
 export interface Player {
-  id: number;
+  id: string | number;
   name: string;
   code: string;
-  number: number;
+  number?: number;
   image: string;
   bidder: string | null;
   amount: number;
+}
+
+export interface BidResult {
+  message: string;
+  bid: { id: number; player_id: string; bidder: string; amount: number; league_id: string };
+  player: Player;
+  remaining: number;
+  budget: number;
 }
 
 export interface BudgetItem {
@@ -24,6 +32,12 @@ export interface Manager {
   name: string;
   team?: string;
   color?: string;
+  league_id?: string;
+}
+
+export interface League {
+  id: string;
+  label: string;
 }
 
 @Injectable({
@@ -51,17 +65,34 @@ export class DataService {
 
   constructor(private http: HttpClient) {}
 
-  getPlayers(): Observable<Player[]> {
-    return this.http.get<Player[]>(this.apiUrl + '/players').pipe(
-      tap(players => {
-        // Only update if API returns valid data, otherwise keep mock data
-        if (players && players.length > 0) {
-          this.playersSubject.next(players);
-        } else {
-          console.warn('API returned empty or invalid player list, keeping mock data');
-        }
-      })
+  getPlayers(leagueId = 'main'): Observable<Player[]> {
+    return this.http.get<Player[]>(`${this.apiUrl}/players?league=${encodeURIComponent(leagueId)}`).pipe(
+      map(players => (players || []).map(player => this.normalizePlayer(player))),
+      tap(players => this.playersSubject.next(players))
     );
+  }
+
+  placeBid(playerId: string | number, bidder: string, amount: number, leagueId: string): Observable<BidResult> {
+    return this.http.post<BidResult>(`${this.apiUrl}/api/bids/place`, {
+      player_id: playerId,
+      bidder,
+      amount,
+      league_id: leagueId,
+    }).pipe(
+      map(result => ({
+        ...result,
+        player: this.normalizePlayer(result.player),
+      }))
+    );
+  }
+
+  private normalizePlayer(player: Player): Player {
+    return {
+      ...player,
+      bidder: player.bidder ?? null,
+      amount: Number(player.amount) || 0,
+      image: player.image || '',
+    };
   }
 
   getBudget(): Observable<BudgetItem[]> {
@@ -70,8 +101,8 @@ export class DataService {
     );
   }
 
-  getLeagues(): Observable<any[]> {
-    return this.http.get<any[]>(this.apiUrl + '/leagues').pipe(
+  getLeagues(): Observable<League[]> {
+    return this.http.get<League[]>(this.apiUrl + '/leagues').pipe(
       tap(leagues => this.leaguesSubject.next(leagues))
     );
   }

@@ -2,26 +2,41 @@
   <!-- Sidebar -->
   <aside style="border-right:3px solid #c4553a;padding:1rem;background:#f9f9f9;">
     <h2 style="font-family:'Lilita One',cursive;margin-bottom:1rem;color:#c4553a;">Auction Draft</h2>
+    <label for="league-select" style="font-size:0.9rem;color:#666;">League</label>
+    <select
+      id="league-select"
+      [ngModel]="selectedLeague()"
+      (ngModelChange)="selectLeague($event)"
+      style="width:100%;padding:0.5rem;margin:0.25rem 0 1rem;border:1px solid #ccc;border-radius:4px;"
+    >
+      @for (league of leagues(); track league.id) {
+        <option [value]="league.id">{{ league.label }}</option>
+      }
+    </select>
     <!-- Search Box -->
     <input 
       type="text" 
       placeholder="Search players..." 
       [ngModel]="searchQuery()"
-      (input)="updateSearchQuery($event)"
+      (ngModelChange)="updateSearchQuery($event)"
       style="width:100%;padding:0.5rem;margin-bottom:1rem;border:1px solid #ccc;border-radius:4px;"
     />
     
-    <p style="font-size:0.9rem;color:#666;margin-bottom:0.5rem;">Available Budget:</p>
-    @for (manager of managers(); track manager.id) {
+    <p style="font-size:0.9rem;color:#666;margin-bottom:0.5rem;">Budget left:</p>
+    @for (manager of managersInLeague(); track manager.id) {
       <div style="margin-bottom:0.5rem;">
         <span style="font-weight:bold">{{ manager.name }}</span>: 
-        <span style="color:#28a745">{{ managerBudget(manager.name) | currency:'USD':'symbol:narrow' }}</span>
+        <span style="color:#28a745">{{ remainingBudget(manager.name) | currency:'USD':'symbol':'1.0-0' }}</span>
+        <span style="color:#888;font-size:0.8rem;"> of {{ capFor(manager.name) | currency:'USD':'symbol':'1.0-0' }}</span>
       </div>
     }
   </aside>
 
   <!-- Player Grid -->
   <main class="flex-grid">
+    @if (loadError()) {
+      <p class="bid-error" style="width:100%;">{{ loadError() }}</p>
+    }
     @for (player of filteredPlayers(); track player.id; let last = $last) {
       <div class="player-card">
         <img [src]="player.image || 'placeholder.png'" alt="{{ player.name }}" style="width:100%;aspect-ratio:1;border-radius:8px;" />
@@ -62,7 +77,7 @@
               (click)="showBidDialog(player)" 
               style="width:100%;padding:0.5rem;background:#28a745;color:white;border:none;border-radius:4px;cursor:pointer;font-weight:bold;"
             >
-              Bid Now - ${{ player.amount }} (+$100)
+              Raise bid — {{ player.amount | currency:'USD':'symbol':'1.0-0' }}
             </button>
           }
           
@@ -72,8 +87,8 @@
   </main>
 </div>
 
-<dialog id="bid-dialog" style="border-radius:8px;">
-  <form method="dialog" (ngSubmit)="placeBid()">
+<dialog id="bid-dialog" style="border-radius:8px;padding:1rem;min-width:280px;">
+  <form (ngSubmit)="placeBid()">
     <div class="dialog-head">
       <img [id]="'dialog-photo'" [src]="selectedPlayer()?.image || ''" alt="" />
       <div>
@@ -83,27 +98,31 @@
     
     <p> @if (selectedPlayer()?.bidder) {
       Currently held by: {{ selectedPlayer()?.bidder }} at 
-      <strong>{{ selectedPlayer()?.amount | currency:'USD':'symbol:narrow' }}</strong>
+      <strong>{{ selectedPlayer()?.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
     } @else {
-      Available - Recommended first bid: $100 or more
+      Available. Opening bid is at least $1.
     }</p>
+    @if (bidError()) {
+      <p class="bid-error">{{ bidError() }}</p>
+    }
     
     <label style="display:block;padding:1rem 0">Bidder Name:</label>
-    <select [id]="'dialog-bidder'" #bidderSelect (change)="onBidderChange($event)">
+    <select [ngModel]="selectedBidder()" (ngModelChange)="selectedBidder.set($event)" name="bidder">
       <option value="">Select your team...</option>
-      @for (manager of managers(); track manager.id) {
-        <option [value]="manager.name">{{ manager.name }}</option>
+      @for (manager of managersInLeague(); track manager.id) {
+        <option [value]="manager.name">{{ manager.name }} — {{ manager.team }}</option>
       }
     </select>
     
     <label style="display:block;padding:1rem 0">Bid Amount ($):</label>
     <input 
-      [id]="'dialog-amount'" 
       type="number" 
-      min="1" 
-      step="100" 
+      [min]="minimumBid(selectedPlayer())" 
+      step="1" 
       inputmode="numeric"
-      (change)="onAmountChange($event)"
+      [ngModel]="bidAmount()"
+      (ngModelChange)="bidAmount.set(+$event)"
+      name="amount"
       style="width:100%;padding:0.5rem;"
     />
     
@@ -114,7 +133,9 @@
     </div>
     
     <div class="dialog-actions">
-      <button type="submit" id="dialog-submit" class="btn solid" style="background:#c4553a;color:white;border:none;padding:0.75rem 2rem;border-radius:4px;">Place Bid</button>
+      <button type="submit" id="dialog-submit" class="btn solid" [disabled]="bidding()" style="background:#c4553a;color:white;border:none;padding:0.75rem 2rem;border-radius:4px;">
+        {{ bidding() ? 'Saving...' : 'Place Bid' }}
+      </button>
       <button type="button" id="dialog-cancel" class="btn ghost" style="background:none;border:none;color:#666;" (click)="cancelBid()">Cancel</button>
     </div>
   </form>

@@ -1,5 +1,5 @@
 const express = require('express');
-const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, createBid, getBidHistory } = require('./database');
+const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, getBidHistory, getPlayersForLeague, placeValidatedBid } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
@@ -10,8 +10,7 @@ const app = express();
 const PORT = 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'auction-secret-2027';
 
-// Initialize database
-initDB().catch(console.error);
+// Database is opened in start() before the server accepts requests.
 
 app.use(cors({ origin: 'http://localhost:4200' }));
 app.use(express.json());
@@ -120,9 +119,11 @@ app.post('/auth/logout', (req, res) => {
 // Protected data routes
 app.get('/players', async (req, res) => {
   try {
-    const rows = await queryDB('SELECT * FROM players');
+    const league = typeof req.query.league === 'string' && req.query.league ? req.query.league : 'main';
+    const rows = await getPlayersForLeague(league);
     res.json(rows);
   } catch (error) {
+    console.error('Players GET error:', error);
     res.status(500).json({ error: 'Database error' });
   }
 });
@@ -239,26 +240,31 @@ app.delete('/api/auction-items/:id', async (req, res) => {
 // Bids endpoint
 app.post('/api/bids/place', async (req, res) => {
   try {
-    const { player_id, bidder, amount } = req.body;
-    
+    const { player_id, bidder, amount, league_id } = req.body;
+
     if (!player_id || !bidder || typeof amount !== 'number') {
       return res.status(400).json({ error: 'Missing required fields: player_id, bidder, amount' });
     }
-    
-    if (amount <= 0) {
-      return res.status(400).json({ error: 'Bid amount must be greater than 0' });
-    }
-    
-    // Save bid to database
-    const newBid = await createBid(player_id, bidder, amount);
-    
-    res.status(201).json({ 
-      message: 'Bid placed successfully', 
-      bid: newBid 
+
+    const result = await placeValidatedBid({
+      playerId: player_id,
+      bidder,
+      amount,
+      leagueId: league_id || 'main',
+    });
+
+    res.status(201).json({
+      message: 'Bid placed successfully',
+      ...result,
     });
   } catch (error) {
-    console.error('Bids POST error:', error);
-    res.status(500).json({ error: 'Server error placing bid' });
+    const status = error.status || 500;
+    if (status >= 500) {
+      console.error('Bids POST error:', error);
+    }
+    res.status(status).json({
+      error: status >= 500 ? 'Server error placing bid' : error.message,
+    });
   }
 });
 
@@ -274,6 +280,21 @@ app.get('/api/bids/history', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
+function start() {
+  return initDB()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`Server running at http://localhost:${PORT}`);
+      });
+    })
+    .catch((error) => {
+      console.error('Failed to start auction server:', error);
+      process.exit(1);
+    });
+}
+
+if (require.main === module) {
+  start();
+}
+
+module.exports = { app, start };
