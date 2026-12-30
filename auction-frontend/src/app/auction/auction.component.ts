@@ -27,6 +27,7 @@ export class AuctionComponent {
   loadError = signal('');
   bidding = signal(false);
   searchQuery = signal('');
+  playersLoaded = signal(false);
 
   managersInLeague = computed(() =>
     this.managers().filter((manager) => manager.league_id === this.selectedLeague())
@@ -76,6 +77,7 @@ export class AuctionComponent {
       return;
     }
     this.selectedLeague.set(leagueId);
+    this.playersLoaded.set(false);
     this.loadPlayers();
   }
 
@@ -84,8 +86,12 @@ export class AuctionComponent {
       next: (data) => {
         this.players.set(data);
         this.loadError.set('');
+        this.playersLoaded.set(true);
       },
-      error: () => this.loadError.set('Could not load players. Start the auction server and refresh.')
+      error: () => {
+        this.playersLoaded.set(true);
+        this.loadError.set('Could not load players. Start the auction server and refresh.');
+      }
     });
   }
 
