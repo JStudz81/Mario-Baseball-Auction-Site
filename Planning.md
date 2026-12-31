@@ -27,7 +27,6 @@
 - [x] Nice to have: Have a player on the block for bidding
   - Incorporate timer
   - Auto lock at the end of timer
-  - if a bid is placed in the last 5 seconds of the timer, reset the timer to 5 seconds
   - Admin selects the player that will be bid on
   - Two players can not be bid on at the same time
 - [x] Properly update the bidding dialog if somebody bids while its open
