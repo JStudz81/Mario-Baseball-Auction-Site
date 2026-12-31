@@ -1,10 +1,15 @@
 import { Component, computed, effect, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { DataService, LeagueSchedule, ScheduleWeek } from '../data-manager.service';
+import { DataService, LeagueSchedule, ScheduleGame, ScheduleWeek } from '../data-manager.service';
 import { AuthService } from '../services/auth.service';
 import { LeagueSeasonService } from '../services/league-season.service';
 import { RealtimeService } from '../services/realtime.service';
+
+interface ScoreDraft {
+  away: string;
+  home: string;
+}
 
 @Component({
   selector: 'app-schedule',
@@ -21,6 +26,8 @@ export class ScheduleComponent {
   actionSuccess = signal('');
   loaded = signal(false);
   generating = signal(false);
+  savingGameId = signal<number | null>(null);
+  scoreDrafts = signal<Record<number, ScoreDraft>>({});
   currentUser: AuthService['currentUser'];
   private weekContext = '';
   private weekInitialized = false;
@@ -66,6 +73,7 @@ export class ScheduleComponent {
         this.schedule.set(schedule);
         this.loaded.set(true);
         this.loadError.set('');
+        this.syncDrafts(schedule);
         const weeks = schedule.weeks || [];
         if (!weeks.length) {
           this.selectedWeek.set(0);
@@ -90,6 +98,57 @@ export class ScheduleComponent {
     return team.team || team.name;
   }
 
+  canEditScores(): boolean {
+    return Boolean(this.currentUser()?.is_admin) && !this.schedule()?.scores_locked;
+  }
+
+  draftFor(game: ScheduleGame): ScoreDraft {
+    return this.scoreDrafts()[game.id] || { away: '', home: '' };
+  }
+
+  updateDraft(gameId: number, side: 'away' | 'home', value: string | number): void {
+    const current = this.scoreDrafts();
+    const draft = current[gameId] || { away: '', home: '' };
+    this.scoreDrafts.set({
+      ...current,
+      [gameId]: { ...draft, [side]: value == null ? '' : String(value) },
+    });
+  }
+
+  saveScore(game: ScheduleGame): void {
+    const draft = this.draftFor(game);
+    const away = Number(draft.away);
+    const home = Number(draft.home);
+    if (draft.away === '' || draft.home === '' || !Number.isInteger(away) || !Number.isInteger(home) || away < 0 || home < 0) {
+      this.actionError.set('Enter whole-number scores of 0 or more for both teams.');
+      this.actionSuccess.set('');
+      return;
+    }
+
+    this.savingGameId.set(game.id);
+    this.actionError.set('');
+    this.actionSuccess.set('');
+    this.dataService.recordScheduleScore(
+      this.leagueSeason.selectedLeague(),
+      this.leagueSeason.selectedSeason(),
+      game.id,
+      home,
+      away
+    ).subscribe({
+      next: (schedule) => {
+        this.schedule.set(schedule);
+        this.syncDrafts(schedule);
+        this.savingGameId.set(null);
+        this.actionSuccess.set('Score saved.');
+        this.realtimeService.bump();
+      },
+      error: (error) => {
+        this.savingGameId.set(null);
+        this.actionError.set(error?.error?.error || 'Could not save that score.');
+      },
+    });
+  }
+
   generateSchedule(): void {
     const current = this.schedule();
     const games = current?.regular_season_games || 0;
@@ -110,6 +169,7 @@ export class ScheduleComponent {
     ).subscribe({
       next: (schedule) => {
         this.schedule.set(schedule);
+        this.syncDrafts(schedule);
         this.selectedWeek.set(schedule.current_week || schedule.weeks[0]?.week || 0);
         this.weekInitialized = true;
         this.generating.set(false);
@@ -121,5 +181,18 @@ export class ScheduleComponent {
         this.actionError.set(error?.error?.error || 'Could not generate the schedule.');
       },
     });
+  }
+
+  private syncDrafts(schedule: LeagueSchedule): void {
+    const drafts: Record<number, ScoreDraft> = {};
+    for (const week of schedule.weeks || []) {
+      for (const game of week.games || []) {
+        drafts[game.id] = {
+          away: game.away_score == null ? '' : String(game.away_score),
+          home: game.home_score == null ? '' : String(game.home_score),
+        };
+      }
+    }
+    this.scoreDrafts.set(drafts);
   }
 }

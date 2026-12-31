@@ -91,6 +91,42 @@ h2, h3 {
   border-top: 1px solid #efe6d8;
 }
 
+.week-card li.scoring {
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.score-form {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.score-form input {
+  width: 3.4rem;
+  padding: 0.35rem 0.4rem;
+  border: 1px solid #d9cfc3;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.score-form button {
+  padding: 0.35rem 0.65rem;
+  border: none;
+  border-radius: 6px;
+  background: #c4553a;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.score-form button:disabled,
+.admin-bar button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
 .team {
   font-weight: 800;
 }
@@ -121,7 +157,8 @@ h2, h3 {
     align-items: stretch;
   }
 
-  .week-card li {
+  .week-card li,
+  .week-card li.scoring {
     grid-template-columns: 1fr;
   }
 

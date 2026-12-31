@@ -8,7 +8,19 @@ const {
   generateRegularSeasonSchedule,
   currentWeekFromSchedule,
   standingsFromSchedule,
+  regularSeasonComplete,
+  scheduleHasScores,
 } = require('./schedule');
+const {
+  parseNonNegativeInteger,
+  seedsFromStandings,
+  createPlayoffGames,
+  propagatePlayoffs,
+  applyPlayoffScore,
+  championFromGames,
+  currentPlayoffRound,
+  SLOT_LABELS,
+} = require('./playoffs');
 const {
   NOMINATION_SECONDS,
   nextNominationEndsAt,
@@ -181,6 +193,34 @@ async function initDB() {
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
   await run('CREATE INDEX IF NOT EXISTS idx_schedule_league_season_week ON schedule_games(league_id, season_id, week)');
+
+  await run(`CREATE TABLE IF NOT EXISTS playoff_brackets (
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (league_id, season_id)
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS playoff_seeds (
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    seed INTEGER NOT NULL,
+    manager_id TEXT NOT NULL,
+    PRIMARY KEY (league_id, season_id, seed)
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS playoff_games (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    home_manager_id TEXT,
+    away_manager_id TEXT,
+    home_seed INTEGER,
+    away_seed INTEGER,
+    home_score INTEGER,
+    away_score INTEGER,
+    UNIQUE (league_id, season_id, slot)
+  )`);
+  await run('CREATE INDEX IF NOT EXISTS idx_playoff_games_league_season ON playoff_games(league_id, season_id)');
 
   await run(`INSERT INTO seasons (id, label, is_current) VALUES (?, ?, 1)
     ON CONFLICT(id) DO NOTHING`, [DEFAULT_SEASON_ID, DEFAULT_SEASON_ID]);
@@ -1294,6 +1334,7 @@ async function getSchedule({ leagueId, seasonId }) {
   }
 
   const weeks = [...weeksByNumber.entries()].map(([week, games]) => ({ week, games }));
+  const playoffsStarted = await hasPlayoffBracket(league, season);
   return {
     league_id: league,
     season_id: season,
@@ -1303,8 +1344,274 @@ async function getSchedule({ leagueId, seasonId }) {
     manager_count: managers.length,
     generated: weeks.length > 0,
     current_week: currentWeekFromSchedule(weeks),
+    regular_season_complete: regularSeasonComplete(weeks),
+    has_scores: scheduleHasScores(weeks),
+    scores_locked: playoffsStarted,
     weeks,
   };
+}
+
+async function hasPlayoffBracket(leagueId, seasonId) {
+  const row = await get(
+    'SELECT league_id FROM playoff_brackets WHERE league_id = ? AND season_id = ?',
+    [leagueId, seasonId]
+  );
+  return Boolean(row);
+}
+
+function wrapPlayoffError(error) {
+  if (error instanceof BidError) {
+    return error;
+  }
+  if (error?.status) {
+    return new BidError(error.message, error.status);
+  }
+  return error;
+}
+
+function mapPlayoffTeam(manager, seed) {
+  if (!manager) {
+    return null;
+  }
+  return {
+    id: manager.id,
+    name: manager.name,
+    team: manager.team || null,
+    color: manager.color || null,
+    seed: seed == null ? null : Number(seed),
+  };
+}
+
+async function savePlayoffGames(league, season, games) {
+  for (const game of games) {
+    await run(
+      `UPDATE playoff_games
+       SET home_manager_id = ?, away_manager_id = ?, home_seed = ?, away_seed = ?, home_score = ?, away_score = ?
+       WHERE league_id = ? AND season_id = ? AND slot = ?`,
+      [
+        game.home_manager_id,
+        game.away_manager_id,
+        game.home_seed,
+        game.away_seed,
+        game.home_score,
+        game.away_score,
+        league,
+        season,
+        game.slot,
+      ]
+    );
+  }
+}
+
+async function loadPlayoffGames(league, season) {
+  return all(
+    `SELECT id, slot, home_manager_id, away_manager_id, home_seed, away_seed, home_score, away_score
+     FROM playoff_games
+     WHERE league_id = ? AND season_id = ?
+     ORDER BY id`,
+    [league, season]
+  );
+}
+
+async function getPlayoffs({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const managers = await getManagersByLeague(league);
+  const managerById = new Map(managers.map((manager) => [manager.id, manager]));
+  const schedule = await getSchedule({ leagueId: league, seasonId: season });
+  const standings = standingsFromSchedule(managers, schedule.weeks).map((row) => ({
+    ...row,
+    color: managerById.get(row.manager_id)?.color || null,
+  }));
+  const started = await hasPlayoffBracket(league, season);
+  const missed = standings.find((row) => row.rank === PLAYOFF_TEAMS + 1) || null;
+
+  let seeds = [];
+  let games = [];
+  if (started) {
+    const seedRows = await all(
+      `SELECT seed, manager_id FROM playoff_seeds
+       WHERE league_id = ? AND season_id = ?
+       ORDER BY seed`,
+      [league, season]
+    );
+    seeds = seedRows.map((row) => ({
+      seed: Number(row.seed),
+      ...mapPlayoffTeam(managerById.get(row.manager_id) || { id: row.manager_id, name: row.manager_id }, row.seed),
+      manager_id: row.manager_id,
+    }));
+    const storedGames = propagatePlayoffs(await loadPlayoffGames(league, season));
+    games = storedGames.map((game) => ({
+      id: game.id,
+      slot: game.slot,
+      label: game.label || SLOT_LABELS[game.slot],
+      home_seed: game.home_seed == null ? null : Number(game.home_seed),
+      away_seed: game.away_seed == null ? null : Number(game.away_seed),
+      home: mapPlayoffTeam(managerById.get(game.home_manager_id), game.home_seed),
+      away: mapPlayoffTeam(managerById.get(game.away_manager_id), game.away_seed),
+      home_score: game.home_score == null ? null : Number(game.home_score),
+      away_score: game.away_score == null ? null : Number(game.away_score),
+      ready: Boolean(game.home_manager_id && game.away_manager_id),
+      winner_id: (() => {
+        if (game.home_score == null || game.away_score == null || game.home_score === game.away_score) {
+          return null;
+        }
+        return game.home_score > game.away_score ? game.home_manager_id : game.away_manager_id;
+      })(),
+    }));
+  } else if (standings.length >= PLAYOFF_TEAMS) {
+    seeds = standings.slice(0, PLAYOFF_TEAMS).map((row) => ({
+      seed: row.rank,
+      manager_id: row.manager_id,
+      id: row.manager_id,
+      name: row.name,
+      team: row.team || null,
+      color: row.color || null,
+    }));
+  }
+
+  const championWinner = started ? championFromGames(await loadPlayoffGames(league, season)) : null;
+  const championManager = championWinner ? managerById.get(championWinner.manager_id) : null;
+
+  return {
+    league_id: league,
+    season_id: season,
+    started,
+    regular_season_generated: schedule.generated,
+    regular_season_complete: schedule.regular_season_complete,
+    playoff_teams: PLAYOFF_TEAMS,
+    standings,
+    seeds,
+    missed: missed
+      ? {
+          seed: missed.rank,
+          manager_id: missed.manager_id,
+          id: missed.manager_id,
+          name: missed.name,
+          team: missed.team || null,
+          color: missed.color || null,
+        }
+      : null,
+    games,
+    champion: championManager
+      ? {
+          ...mapPlayoffTeam(championManager, championWinner.seed),
+          manager_id: championManager.id,
+        }
+      : null,
+    current_round: currentPlayoffRound(games.length ? await loadPlayoffGames(league, season) : [], started),
+  };
+}
+
+async function startPlayoffs({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  if (await hasPlayoffBracket(league, season)) {
+    throw new BidError('Playoffs have already started for this league and season.', 400);
+  }
+
+  const schedule = await getSchedule({ leagueId: league, seasonId: season });
+  if (!schedule.generated) {
+    throw new BidError('Generate and complete the regular-season schedule before starting the playoffs.', 400);
+  }
+  if (!schedule.regular_season_complete) {
+    throw new BidError('Every regular-season game needs a score before the playoffs can start.', 400);
+  }
+
+  const managers = await getManagersByLeague(league);
+  let seeds;
+  try {
+    seeds = seedsFromStandings(standingsFromSchedule(managers, schedule.weeks));
+  } catch (error) {
+    throw wrapPlayoffError(error);
+  }
+  const games = createPlayoffGames(seeds);
+
+  await withTransaction(async () => {
+    await run(
+      'INSERT INTO playoff_brackets (league_id, season_id) VALUES (?, ?)',
+      [league, season]
+    );
+    for (const seed of seeds) {
+      await run(
+        'INSERT INTO playoff_seeds (league_id, season_id, seed, manager_id) VALUES (?, ?, ?, ?)',
+        [league, season, seed.seed, seed.manager_id]
+      );
+    }
+    for (const game of games) {
+      await run(
+        `INSERT INTO playoff_games (
+           league_id, season_id, slot, home_manager_id, away_manager_id, home_seed, away_seed
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [league, season, game.slot, game.home_manager_id, game.away_manager_id, game.home_seed, game.away_seed]
+      );
+    }
+  });
+
+  return getPlayoffs({ leagueId: league, seasonId: season });
+}
+
+async function recordScheduleScore({ leagueId, seasonId, gameId, homeScore, awayScore }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  if (await hasPlayoffBracket(league, season)) {
+    throw new BidError('Regular-season scores are locked because the playoffs have started.', 400);
+  }
+
+  let home;
+  let away;
+  try {
+    home = parseNonNegativeInteger(homeScore, 'Home score');
+    away = parseNonNegativeInteger(awayScore, 'Away score');
+  } catch (error) {
+    throw wrapPlayoffError(error);
+  }
+
+  const game = await get(
+    'SELECT id FROM schedule_games WHERE id = ? AND league_id = ? AND season_id = ?',
+    [gameId, league, season]
+  );
+  if (!game) {
+    throw new BidError('That schedule game was not found.', 404);
+  }
+
+  await run(
+    'UPDATE schedule_games SET home_score = ?, away_score = ? WHERE id = ?',
+    [home, away, gameId]
+  );
+  return getSchedule({ leagueId: league, seasonId: season });
+}
+
+async function recordPlayoffScore({ leagueId, seasonId, gameId, homeScore, awayScore }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  if (!(await hasPlayoffBracket(league, season))) {
+    throw new BidError('Start the playoffs before recording playoff scores.', 400);
+  }
+
+  const stored = await loadPlayoffGames(league, season);
+  const target = stored.find((game) => Number(game.id) === Number(gameId));
+  if (!target) {
+    throw new BidError('That playoff game was not found.', 404);
+  }
+
+  let nextGames;
+  try {
+    nextGames = applyPlayoffScore(stored, target.slot, homeScore, awayScore);
+  } catch (error) {
+    throw wrapPlayoffError(error);
+  }
+
+  const idBySlot = new Map(stored.map((game) => [game.slot, game.id]));
+  await withTransaction(async () => {
+    await savePlayoffGames(
+      league,
+      season,
+      nextGames.map((game) => ({ ...game, id: idBySlot.get(game.slot) }))
+    );
+  });
+
+  return getPlayoffs({ leagueId: league, seasonId: season });
 }
 
 async function generateLeagueSchedule({ leagueId, seasonId }) {
@@ -1313,6 +1620,14 @@ async function generateLeagueSchedule({ leagueId, seasonId }) {
   const managers = await getManagersByLeague(league);
   if (managers.length !== TEAM_COUNT) {
     throw new BidError(`This league needs exactly ${TEAM_COUNT} managers before a schedule can be generated. It currently has ${managers.length}.`, 400);
+  }
+
+  const existing = await getSchedule({ leagueId: league, seasonId: season });
+  if (existing.has_scores) {
+    throw new BidError('This schedule already has recorded scores and cannot be regenerated.', 400);
+  }
+  if (await hasPlayoffBracket(league, season)) {
+    throw new BidError('The playoffs have started, so the regular-season schedule cannot be regenerated.', 400);
   }
 
   const gameCount = regularSeasonGames(league);
@@ -1340,5 +1655,6 @@ module.exports = {
   clearBids, getBudgetRows, getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster,
   setRosterRole, setRosterLineup, recordTrade, getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination,
   getExpiredNominations, resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason,
-  ensureBudgetForManager, getAuctionSession, getSchedule, generateLeagueSchedule, DEFAULT_SEASON_ID, NOMINATION_SECONDS,
+  ensureBudgetForManager, getAuctionSession, getSchedule, generateLeagueSchedule, recordScheduleScore,
+  getPlayoffs, startPlayoffs, recordPlayoffScore, DEFAULT_SEASON_ID, NOMINATION_SECONDS,
 };

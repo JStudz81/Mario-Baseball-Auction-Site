@@ -5,6 +5,8 @@ const {
   regularSeasonGames,
   currentWeekFromSchedule,
   standingsFromSchedule,
+  regularSeasonComplete,
+  scheduleHasScores,
 } = require('./schedule');
 
 const managers = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, name: id }));
@@ -89,6 +91,23 @@ assert.strictEqual(
   2,
   'a fully scored season should stay on the last week'
 );
+assert.strictEqual(regularSeasonComplete([]), false);
+assert.strictEqual(
+  regularSeasonComplete([
+    { week: 1, games: [{ home_score: 3, away_score: 1 }] },
+    { week: 2, games: [{ home_score: null, away_score: null }] },
+  ]),
+  false
+);
+assert.strictEqual(
+  regularSeasonComplete([
+    { week: 1, games: [{ home_score: 3, away_score: 1 }] },
+    { week: 2, games: [{ home_score: 2, away_score: 4 }] },
+  ]),
+  true
+);
+assert.strictEqual(scheduleHasScores([{ week: 1, games: [{ home_score: null, away_score: null }] }]), false);
+assert.strictEqual(scheduleHasScores([{ week: 1, games: [{ home_score: 1, away_score: 0 }] }]), true);
 
 const standingManagers = [
   { id: 'a', name: 'Ann', team: 'Aces' },

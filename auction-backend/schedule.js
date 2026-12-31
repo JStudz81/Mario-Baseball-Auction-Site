@@ -97,6 +97,17 @@ function gameIsScored(game) {
   return game && game.home_score != null && game.away_score != null;
 }
 
+function regularSeasonComplete(weeks) {
+  if (!Array.isArray(weeks) || weeks.length === 0) {
+    return false;
+  }
+  return weeks.every((week) => (week.games || []).length > 0 && (week.games || []).every(gameIsScored));
+}
+
+function scheduleHasScores(weeks) {
+  return (weeks || []).some((week) => (week.games || []).some(gameIsScored));
+}
+
 function emptyStanding(manager) {
   return {
     manager_id: manager.id,
@@ -205,4 +216,6 @@ module.exports = {
   countGamesByManager,
   currentWeekFromSchedule,
   standingsFromSchedule,
+  regularSeasonComplete,
+  scheduleHasScores,
 };

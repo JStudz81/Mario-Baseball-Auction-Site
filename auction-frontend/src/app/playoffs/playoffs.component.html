@@ -1,0 +1,225 @@
+<div class="page">
+  <header class="page-head">
+    <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
+    <h2>Playoffs</h2>
+    <p>The top 5 teams from the regular season. #1 gets a bye, #4 plays #5, then the winners meet for the title.</p>
+  </header>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+
+  @if (playoffs(); as current) {
+    <section class="panel">
+      <div class="panel-head">
+        <h3>Playoff picture</h3>
+        <p>Seeds follow regular-season standings: win %, run differential, then runs scored.</p>
+      </div>
+
+      @if (current.standings.length === 0) {
+        <p class="empty">No teams are registered in this league yet.</p>
+      } @else {
+        <ol class="seed-list">
+          @for (row of current.standings; track row.manager_id; let i = $index) {
+            <li [class.missed]="row.rank > current.playoff_teams" [class.clinched]="row.rank <= current.playoff_teams">
+              <span class="seed">{{ row.rank }}</span>
+              <span class="badge" [style.background]="teamColor({ id: row.manager_id, name: row.name, team: row.team, color: row.color }, i)">
+                {{ teamInitials({ id: row.manager_id, name: row.name, team: row.team, color: row.color }) }}
+              </span>
+              <div>
+                <strong>{{ row.team || row.name }}</strong>
+                @if (row.team) {
+                  <span class="manager-name">{{ row.name }}</span>
+                }
+              </div>
+              <span class="record">{{ recordLabel(row) }}</span>
+            </li>
+          }
+        </ol>
+      }
+    </section>
+
+    @if (!current.started) {
+      <section class="panel">
+        @if (!current.regular_season_generated) {
+          <p class="empty">Generate the regular-season schedule before the playoffs can start.</p>
+        } @else if (!current.regular_season_complete) {
+          <p class="empty">Playoffs have not started. Every regular-season game needs a score first.</p>
+        } @else {
+          <p>The regular season is complete. The top 5 are ready to be seeded into the bracket.</p>
+          @if (currentUser()?.is_admin) {
+            <button type="button" class="start-btn" (click)="startPlayoffs()" [disabled]="starting()">
+              {{ starting() ? 'Starting…' : 'Start playoffs' }}
+            </button>
+          }
+        }
+      </section>
+    }
+
+    @if (actionError()) {
+      <p class="error">{{ actionError() }}</p>
+    }
+    @if (actionSuccess()) {
+      <p class="success">{{ actionSuccess() }}</p>
+    }
+
+    @if (current.started) {
+      <section class="bracket-scroll" aria-label="Playoff bracket">
+        <div class="bracket-board">
+          <div class="round round-playin">
+            <h3>Play-in</h3>
+            <div class="round-body">
+              <div class="bye-slot">
+                <span class="seed">1</span>
+                <span class="badge" [style.background]="teamColor(gameBySlot('semi_bye')?.home || null, 0)">
+                  {{ teamInitials(gameBySlot('semi_bye')?.home || null) }}
+                </span>
+                <strong>{{ teamLabel(gameBySlot('semi_bye')?.home || null) }}</strong>
+                <span class="bye-tag">Bye</span>
+              </div>
+              @if (gameBySlot('play_in'); as game) {
+                <article class="match" [class.ready]="game.ready">
+                  <p class="match-label">{{ game.label }}</p>
+                  <div class="side" [class.winner]="game.winner_id && game.home?.id === game.winner_id">
+                    <span class="seed">{{ game.home_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.home, 3)">{{ teamInitials(game.home) }}</span>
+                    <strong>{{ teamLabel(game.home) }}</strong>
+                    <span class="runs">{{ game.home_score == null ? '' : game.home_score }}</span>
+                  </div>
+                  <div class="side" [class.winner]="game.winner_id && game.away?.id === game.winner_id">
+                    <span class="seed">{{ game.away_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.away, 4)">{{ teamInitials(game.away) }}</span>
+                    <strong>{{ teamLabel(game.away) }}</strong>
+                    <span class="runs">{{ game.away_score == null ? '' : game.away_score }}</span>
+                  </div>
+                  @if (canEdit(game)) {
+                    <form class="score-form" (ngSubmit)="saveScore(game)">
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).home" (ngModelChange)="updateDraft(game.id, 'home', $event)" [name]="'home-' + game.id" [attr.aria-label]="teamLabel(game.home) + ' score'" />
+                      <span>–</span>
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).away" (ngModelChange)="updateDraft(game.id, 'away', $event)" [name]="'away-' + game.id" [attr.aria-label]="teamLabel(game.away) + ' score'" />
+                      <button type="submit" [disabled]="savingGameId() === game.id">{{ savingGameId() === game.id ? 'Saving…' : 'Save' }}</button>
+                    </form>
+                  }
+                </article>
+              }
+            </div>
+          </div>
+
+          <div class="join join-playin" aria-hidden="true"><span class="bye-feed"></span></div>
+
+          <div class="round round-semis">
+            <h3>Semifinals</h3>
+            <div class="round-body">
+              @if (gameBySlot('semi_bye'); as game) {
+                <article class="match" [class.ready]="game.ready">
+                  <p class="match-label">{{ game.label }}</p>
+                  <div class="side" [class.winner]="game.winner_id && game.home?.id === game.winner_id">
+                    <span class="seed">{{ game.home_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.home, 0)">{{ teamInitials(game.home) }}</span>
+                    <strong>{{ teamLabel(game.home) }}</strong>
+                    <span class="runs">{{ game.home_score == null ? '' : game.home_score }}</span>
+                  </div>
+                  <div class="side" [class.winner]="game.winner_id && game.away?.id === game.winner_id">
+                    <span class="seed">{{ game.away_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.away, 3)">{{ teamInitials(game.away) }}</span>
+                    <strong>{{ teamLabel(game.away) }}</strong>
+                    <span class="runs">{{ game.away_score == null ? '' : game.away_score }}</span>
+                  </div>
+                  @if (!game.ready) {
+                    <p class="waiting">Waiting on the play-in.</p>
+                  }
+                  @if (canEdit(game)) {
+                    <form class="score-form" (ngSubmit)="saveScore(game)">
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).home" (ngModelChange)="updateDraft(game.id, 'home', $event)" [name]="'home-' + game.id" [attr.aria-label]="teamLabel(game.home) + ' score'" />
+                      <span>–</span>
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).away" (ngModelChange)="updateDraft(game.id, 'away', $event)" [name]="'away-' + game.id" [attr.aria-label]="teamLabel(game.away) + ' score'" />
+                      <button type="submit" [disabled]="savingGameId() === game.id">{{ savingGameId() === game.id ? 'Saving…' : 'Save' }}</button>
+                    </form>
+                  }
+                </article>
+              }
+              @if (gameBySlot('semi_low'); as game) {
+                <article class="match" [class.ready]="game.ready">
+                  <p class="match-label">{{ game.label }}</p>
+                  <div class="side" [class.winner]="game.winner_id && game.home?.id === game.winner_id">
+                    <span class="seed">{{ game.home_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.home, 1)">{{ teamInitials(game.home) }}</span>
+                    <strong>{{ teamLabel(game.home) }}</strong>
+                    <span class="runs">{{ game.home_score == null ? '' : game.home_score }}</span>
+                  </div>
+                  <div class="side" [class.winner]="game.winner_id && game.away?.id === game.winner_id">
+                    <span class="seed">{{ game.away_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.away, 2)">{{ teamInitials(game.away) }}</span>
+                    <strong>{{ teamLabel(game.away) }}</strong>
+                    <span class="runs">{{ game.away_score == null ? '' : game.away_score }}</span>
+                  </div>
+                  @if (canEdit(game)) {
+                    <form class="score-form" (ngSubmit)="saveScore(game)">
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).home" (ngModelChange)="updateDraft(game.id, 'home', $event)" [name]="'home-' + game.id" [attr.aria-label]="teamLabel(game.home) + ' score'" />
+                      <span>–</span>
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).away" (ngModelChange)="updateDraft(game.id, 'away', $event)" [name]="'away-' + game.id" [attr.aria-label]="teamLabel(game.away) + ' score'" />
+                      <button type="submit" [disabled]="savingGameId() === game.id">{{ savingGameId() === game.id ? 'Saving…' : 'Save' }}</button>
+                    </form>
+                  }
+                </article>
+              }
+            </div>
+          </div>
+
+          <div class="join join-semis" aria-hidden="true"></div>
+
+          <div class="round round-final">
+            <h3>Championship</h3>
+            <div class="round-body">
+              @if (gameBySlot('final'); as game) {
+                <article class="match" [class.ready]="game.ready">
+                  <p class="match-label">{{ game.label }}</p>
+                  <div class="side" [class.winner]="game.winner_id && game.home?.id === game.winner_id">
+                    <span class="seed">{{ game.home_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.home, 0)">{{ teamInitials(game.home) }}</span>
+                    <strong>{{ teamLabel(game.home) }}</strong>
+                    <span class="runs">{{ game.home_score == null ? '' : game.home_score }}</span>
+                  </div>
+                  <div class="side" [class.winner]="game.winner_id && game.away?.id === game.winner_id">
+                    <span class="seed">{{ game.away_seed || '—' }}</span>
+                    <span class="badge" [style.background]="teamColor(game.away, 1)">{{ teamInitials(game.away) }}</span>
+                    <strong>{{ teamLabel(game.away) }}</strong>
+                    <span class="runs">{{ game.away_score == null ? '' : game.away_score }}</span>
+                  </div>
+                  @if (!game.ready) {
+                    <p class="waiting">Waiting on the semifinals.</p>
+                  }
+                  @if (canEdit(game)) {
+                    <form class="score-form" (ngSubmit)="saveScore(game)">
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).home" (ngModelChange)="updateDraft(game.id, 'home', $event)" [name]="'home-' + game.id" [attr.aria-label]="teamLabel(game.home) + ' score'" />
+                      <span>–</span>
+                      <input type="number" min="0" step="1" [ngModel]="draftFor(game).away" (ngModelChange)="updateDraft(game.id, 'away', $event)" [name]="'away-' + game.id" [attr.aria-label]="teamLabel(game.away) + ' score'" />
+                      <button type="submit" [disabled]="savingGameId() === game.id">{{ savingGameId() === game.id ? 'Saving…' : 'Save' }}</button>
+                    </form>
+                  }
+                </article>
+              }
+            </div>
+          </div>
+
+          <div class="join join-final" aria-hidden="true"></div>
+
+          <div class="round round-champ">
+            <h3>Champion</h3>
+            <div class="round-body">
+              <div class="champ-slot" [class.filled]="!!current.champion">
+                @if (current.champion; as champion) {
+                  <span class="badge" [style.background]="teamColor(champion, 0)">{{ teamInitials(champion) }}</span>
+                  <strong>{{ teamLabel(champion) }}</strong>
+                } @else {
+                  <span class="badge empty-badge">?</span>
+                  <strong>TBD</strong>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    }
+  }
+</div>

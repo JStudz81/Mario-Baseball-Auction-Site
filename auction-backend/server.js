@@ -5,7 +5,8 @@ const {
   getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster, setRosterRole, setRosterLineup, recordTrade,
   getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination, getExpiredNominations,
   resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason, ensureBudgetForManager,
-  getSchedule, generateLeagueSchedule, DEFAULT_SEASON_ID,
+  getSchedule, generateLeagueSchedule, recordScheduleScore,
+  getPlayoffs, startPlayoffs, recordPlayoffScore, DEFAULT_SEASON_ID,
 } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
@@ -416,6 +417,62 @@ app.post('/api/schedule/generate', authenticate, requireAdmin, async (req, res) 
     res.json(schedule);
   } catch (error) {
     sendError(res, error, 'Server error generating schedule');
+  }
+});
+
+app.put('/api/schedule/games/:id/score', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const schedule = await recordScheduleScore({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      gameId: Number(req.params.id),
+      homeScore: req.body?.home_score,
+      awayScore: req.body?.away_score,
+    });
+    emitSync({ reason: 'score', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(schedule);
+  } catch (error) {
+    sendError(res, error, 'Server error recording schedule score');
+  }
+});
+
+app.get('/api/playoffs', async (req, res) => {
+  try {
+    res.json(await getPlayoffs({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    }));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching playoffs');
+  }
+});
+
+app.post('/api/playoffs/start', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const playoffs = await startPlayoffs({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    });
+    emitSync({ reason: 'playoffs', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(playoffs);
+  } catch (error) {
+    sendError(res, error, 'Server error starting playoffs');
+  }
+});
+
+app.put('/api/playoffs/games/:id/score', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const playoffs = await recordPlayoffScore({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      gameId: Number(req.params.id),
+      homeScore: req.body?.home_score,
+      awayScore: req.body?.away_score,
+    });
+    emitSync({ reason: 'playoffs', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(playoffs);
+  } catch (error) {
+    sendError(res, error, 'Server error recording playoff score');
   }
 });
 

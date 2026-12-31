@@ -166,7 +166,52 @@ export interface LeagueSchedule {
   manager_count: number;
   generated: boolean;
   current_week: number | null;
+  regular_season_complete?: boolean;
+  has_scores?: boolean;
+  scores_locked?: boolean;
   weeks: ScheduleWeek[];
+}
+
+export interface PlayoffTeam {
+  id: string;
+  manager_id?: string;
+  name: string;
+  team?: string | null;
+  color?: string | null;
+  seed?: number | null;
+}
+
+export interface PlayoffStanding extends StandingRow {
+  color?: string | null;
+}
+
+export interface PlayoffGame {
+  id: number;
+  slot: 'play_in' | 'semi_low' | 'semi_bye' | 'final' | string;
+  label: string;
+  home_seed: number | null;
+  away_seed: number | null;
+  home: PlayoffTeam | null;
+  away: PlayoffTeam | null;
+  home_score: number | null;
+  away_score: number | null;
+  ready: boolean;
+  winner_id: string | null;
+}
+
+export interface PlayoffBracket {
+  league_id: string;
+  season_id: string;
+  started: boolean;
+  regular_season_generated: boolean;
+  regular_season_complete: boolean;
+  playoff_teams: number;
+  standings: PlayoffStanding[];
+  seeds: PlayoffTeam[];
+  missed: PlayoffTeam | null;
+  games: PlayoffGame[];
+  champion: PlayoffTeam | null;
+  current_round: string | null;
 }
 
 @Injectable({
@@ -266,6 +311,43 @@ export class DataService {
       league_id: leagueId,
       season_id: seasonId,
     });
+  }
+
+  recordScheduleScore(
+    leagueId: string,
+    seasonId: string,
+    gameId: number,
+    homeScore: number,
+    awayScore: number
+  ): Observable<LeagueSchedule> {
+    return this.http.put<LeagueSchedule>(
+      `${this.apiUrl}/api/schedule/games/${gameId}/score?${this.scope(leagueId, seasonId)}`,
+      { home_score: homeScore, away_score: awayScore, league_id: leagueId, season_id: seasonId }
+    );
+  }
+
+  getPlayoffs(leagueId: string, seasonId: string): Observable<PlayoffBracket> {
+    return this.http.get<PlayoffBracket>(`${this.apiUrl}/api/playoffs?${this.scope(leagueId, seasonId)}`);
+  }
+
+  startPlayoffs(leagueId: string, seasonId: string): Observable<PlayoffBracket> {
+    return this.http.post<PlayoffBracket>(`${this.apiUrl}/api/playoffs/start?${this.scope(leagueId, seasonId)}`, {
+      league_id: leagueId,
+      season_id: seasonId,
+    });
+  }
+
+  recordPlayoffScore(
+    leagueId: string,
+    seasonId: string,
+    gameId: number,
+    homeScore: number,
+    awayScore: number
+  ): Observable<PlayoffBracket> {
+    return this.http.put<PlayoffBracket>(
+      `${this.apiUrl}/api/playoffs/games/${gameId}/score?${this.scope(leagueId, seasonId)}`,
+      { home_score: homeScore, away_score: awayScore, league_id: leagueId, season_id: seasonId }
+    );
   }
 
   recordTrade(payload: {

@@ -66,7 +66,7 @@
 
 ### Playoffs
 
-- [ ] Track current standing and have a bracket that can be interacted with to complete playoffs
+- [x] Track current standing and have a bracket that can be interacted with to complete playoffs
   - This will need to track the scores of the game and display the different team logos
 
 ### History

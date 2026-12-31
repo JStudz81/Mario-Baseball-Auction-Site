@@ -22,12 +22,22 @@
         <p>
           Builds weekly matchups from this league’s six managers.
           Main plays 13 games; other leagues play 10.
+          @if (schedule()?.has_scores) {
+            Scores are already recorded, so this schedule is locked.
+          }
         </p>
       </div>
-      <button type="button" (click)="generateSchedule()" [disabled]="generating()">
+      <button
+        type="button"
+        (click)="generateSchedule()"
+        [disabled]="generating() || !!schedule()?.has_scores || !!schedule()?.scores_locked"
+      >
         {{ generating() ? 'Generating…' : (schedule()?.generated ? 'Regenerate' : 'Generate') }}
       </button>
     </section>
+    @if (schedule()?.scores_locked) {
+      <p class="empty">Regular-season scores are locked because the playoffs have started.</p>
+    }
     @if (actionError()) {
       <p class="error">{{ actionError() }}</p>
     }
@@ -69,11 +79,36 @@
           <h3>Week {{ week.week }}</h3>
           <ul>
             @for (game of week.games; track game.id) {
-              <li>
+              <li [class.scoring]="canEditScores()">
                 <span class="team">{{ teamLabel(game.away) }}</span>
                 <span class="at">at</span>
                 <span class="team home">{{ teamLabel(game.home) }}</span>
-                @if (game.home_score != null && game.away_score != null) {
+                @if (canEditScores()) {
+                  <form class="score-form" (ngSubmit)="saveScore(game)">
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      [ngModel]="draftFor(game).away"
+                      (ngModelChange)="updateDraft(game.id, 'away', $event)"
+                      [name]="'away-' + game.id"
+                      [attr.aria-label]="teamLabel(game.away) + ' score'"
+                    />
+                    <span>–</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      [ngModel]="draftFor(game).home"
+                      (ngModelChange)="updateDraft(game.id, 'home', $event)"
+                      [name]="'home-' + game.id"
+                      [attr.aria-label]="teamLabel(game.home) + ' score'"
+                    />
+                    <button type="submit" [disabled]="savingGameId() === game.id">
+                      {{ savingGameId() === game.id ? 'Saving…' : 'Save' }}
+                    </button>
+                  </form>
+                } @else if (game.home_score != null && game.away_score != null) {
                   <span class="score">{{ game.away_score }}–{{ game.home_score }}</span>
                 }
               </li>
