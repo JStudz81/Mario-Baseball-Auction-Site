@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 
-const BACKEND_URL = 'http://localhost:3000';
+const BACKEND_URL = 'http://68.40.73.29:3000';
 
 export interface User {
   id: number;
