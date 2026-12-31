@@ -6,7 +6,7 @@ import { environment } from '../../environments/environment';
 export class RealtimeService {
   private socket: Socket = io(environment.apiUrl);
 
-  state = signal<any>({ count: 0 });
+  state = signal<any>({});
   private syncTick = signal(0);
   readonly revision = this.syncTick.asReadonly();
 
@@ -14,11 +14,10 @@ export class RealtimeService {
     this.socket.on('state:sync', (newState) => {
       this.state.set(newState);
       this.syncTick.update((n) => n + 1);
-      console.log('socket')
     });
   }
 
-  sendAction(payload: unknown): void {
-    this.socket.emit('action:click', payload);
+  bump(): void {
+    this.syncTick.update((n) => n + 1);
   }
 }

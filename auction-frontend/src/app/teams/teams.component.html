@@ -1,0 +1,45 @@
+<div class="page">
+  <header class="page-head">
+    <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
+    <h2>Teams</h2>
+    <p>{{ teamCount() }} teams in this league</p>
+  </header>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+  @if (loaded() && teams().length === 0) {
+    <p>No teams are registered in this league yet.</p>
+  }
+
+  <div class="team-grid">
+    @for (team of teams(); track team.manager.id) {
+      <article class="team-card">
+        <div class="team-head">
+          <div>
+            <h3>{{ team.manager.team || team.manager.name }}</h3>
+            <p>Managed by {{ team.manager.name }}</p>
+          </div>
+          <a [routerLink]="['/teams', team.manager.id]">Open roster</a>
+        </div>
+
+        @if (team.players.length === 0) {
+          <p class="empty">No players on this roster yet.</p>
+        } @else {
+          <ul>
+            @for (player of team.players; track player.id) {
+              <li>
+                <span>{{ player.name }}</span>
+                <span class="meta">
+                  @if (player.position) { {{ player.position }} }
+                  @if (player.is_captain) { · Captain }
+                  @if (!player.locked) { · Live }
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </article>
+    }
+  </div>
+</div>

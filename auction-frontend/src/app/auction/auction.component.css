@@ -322,6 +322,56 @@
   background: #1f7a3a;
 }
 
+.bid-btn--sold,
+.bid-btn:disabled {
+  background: #8a7b72;
+  cursor: not-allowed;
+}
+
+.player-card--sold {
+  opacity: 0.92;
+}
+
+.badge-sold {
+  background: #c4553a;
+  color: #fff;
+}
+
+.my-budget,
+.status-line,
+.nominated-name,
+.timer {
+  margin: 0.6rem 0 0;
+  font-weight: 800;
+}
+
+.timer {
+  color: #c4553a;
+  font-size: 1.2rem;
+}
+
+.nomination-box,
+.admin-actions {
+  margin: 0.75rem 0;
+}
+
+.admin-card-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.mini-btn {
+  flex: 1;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #c4553a;
+  border-radius: 6px;
+  background: #fff;
+  color: #c4553a;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .bid-btn:hover {
   filter: brightness(1.05);
 }

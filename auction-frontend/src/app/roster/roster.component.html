@@ -2,12 +2,12 @@
   <aside class="sidebar">
     <h2 class="sidebar-title">Team Roster</h2>
 
-    @if (currentUser()) {
+    @if (currentUser(); as user) {
       <div class="user-info">
         <p class="user-label">Logged in as:</p>
-        <span class="user-name">{{ currentUser()?.username }}</span>
-        <span class="user-team">{{ currentUser()?.team }}</span>
-        <span class="user-league">{{ currentUser()?.league }}</span>
+        <span class="user-name">{{ user.username }}</span>
+        <span class="user-team">{{ user.team }}</span>
+        <span class="user-league">{{ user.league }} · {{ leagueSeason.selectedSeason() }}</span>
       </div>
     } @else {
       <div class="user-info">
@@ -17,19 +17,6 @@
     }
 
     <button type="button" class="auction-link" (click)="navigateToAuction()">Back to auction</button>
-
-    <label class="field" for="league-select">
-      <span class="field-label">League</span>
-      <select
-        id="league-select"
-        [ngModel]="selectedLeague()"
-        (ngModelChange)="selectLeague($event)"
-      >
-        @for (league of leagues(); track league.id) {
-          <option [value]="league.id">{{ league.label }}</option>
-        }
-      </select>
-    </label>
 
     <label class="field" for="team-select">
       <span class="field-label">Team</span>
@@ -70,17 +57,20 @@
   <main class="board">
     <div class="board-header">
       <div>
-        <p class="eyebrow">{{ selectedLeague() }}</p>
+        <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
         <h2 class="board-title">{{ selectedTeamLabel() }}</h2>
         @if (selectedManager()) {
           <p class="board-subtitle">Managed by {{ selectedManager()?.name }}</p>
         }
       </div>
-      <p class="live-note">Holdings are live. A player stays on this roster only while this team has the highest bid.</p>
+      <p class="live-note">Locked draft picks stay on this roster. During an open draft, current high bids also appear here. Trades update roster ownership only.</p>
     </div>
 
     @if (loadError()) {
       <p class="bid-error board-message">{{ loadError() }}</p>
+    }
+    @if (saveError()) {
+      <p class="bid-error board-message">{{ saveError() }}</p>
     }
     @if (!loadError() && managersLoaded() && managersInLeague().length === 0) {
       <p class="board-message">No teams are registered in this league yet.</p>
@@ -105,7 +95,36 @@
             <h3 class="player-name">{{ player.name }}</h3>
             <div class="player-meta">
               <span class="badge badge-amount">{{ player.amount | currency:'USD':'symbol':'1.0-0' }}</span>
+              @if (player.locked) {
+                <span class="badge badge-locked">Locked</span>
+              } @else {
+                <span class="badge">Live bid</span>
+              }
+              @if (player.is_captain) {
+                <span class="badge badge-captain">Captain</span>
+              }
+              @if (player.position) {
+                <span class="badge">{{ player.position }}</span>
+              }
             </div>
+
+            @if (canEditRoles() && player.locked) {
+              <label class="role-field">
+                <span>Position</span>
+                <input
+                  type="text"
+                  [ngModel]="positionValue(player)"
+                  (ngModelChange)="updatePositionDraft(player, $event)"
+                  placeholder="P, C, 1B..."
+                />
+              </label>
+              <div class="role-actions">
+                <button type="button" (click)="savePosition(player)">Save position</button>
+                <button type="button" (click)="toggleCaptain(player)">
+                  {{ player.is_captain ? 'Remove captain' : 'Make captain' }}
+                </button>
+              </div>
+            }
           </div>
         </article>
       }

@@ -1,77 +1,85 @@
 <div class="login-container">
   <div class="login-card">
-    <h1 class="login-title" *ngIf="!isLoading && !errorMessage">Welcome Back</h1>
-    <p class="login-subtitle" *ngIf="!isLoading && !errorMessage">Sign in to your account</p>
-    
-    <!-- Registration Form -->
-    <div *ngIf="showRegistrationForm" class="form-group">
-      <p>Create an account</p>
-      <input
-        type="text"
-        id="reg-username"
-        [(ngModel)]="loginForm.username"
-        name="reg-username"
-        placeholder="Username (display name for your account)"
-        required
-        [disabled]="isLoading"
-        class="form-input"
-      />
-      <select
-        id="reg-league"
-        [(ngModel)]="loginForm.league"
-        name="reg-league"
-        required
-        [disabled]="isLoading"
-        class="form-input"
-      >
-        <option value="" disabled selected>Select your league</option>
-        <option *ngFor="let league of leagues" [value]="league">{{ league }}</option>
-      </select>
-      
-      <!-- Team dropdown that appears after selecting a league -->
-      <div *ngIf="loginForm.league && teamsForLeagues[loginForm.league]" class="form-group">
-        <label for="reg-team-select" class="form-label">Available Teams</label>
-        <select
-          id="reg-team-select"
-          [(ngModel)]="loginForm.team"
-          name="reg-team"
-          required
-          [disabled]="isLoading"
-          class="form-input"
-        >
-          <option value="" disabled selected>Select your team</option>
-          <option *ngFor="let team of teamsForLeagues[loginForm.league]" [value]="team">{{ team }}</option>
-        </select>
-      </div>
+    @if (!isLoggedIn) {
+      <h1 class="login-title">{{ showRegistrationForm ? 'Create Account' : 'Welcome Back' }}</h1>
+      <p class="login-subtitle">
+        {{ showRegistrationForm ? 'Register as a league manager' : 'Sign in to your account' }}
+      </p>
+    }
 
-      <input
-        type="password"
-        id="reg-password"
-        [(ngModel)]="loginForm.password"
-        name="reg-password"
-        placeholder="Password (min 6 characters)"
-        required
-        minlength="6"
-        [disabled]="isLoading"
-        class="form-input"
-      />
-      <input
-        type="text"
-        id="reg-team"
-        [(ngModel)]="loginForm.team"
-        name="reg-team"
-        placeholder="Team name"
-        required
-        [disabled]="isLoading"
-        class="form-input"
-      />
-      <button type="submit" (click)="register()" [disabled]="isLoading" class="login-button">
-        {{ isLoading ? 'Creating account...' : 'Create Account' }}
-      </button>
-    </div>
+    @if (errorMessage) {
+      <div class="error-message">{{ errorMessage }}</div>
+    }
 
-    <!-- Login Form -->
-    <div *ngIf="!showRegistrationForm">
+    @if (showRegistrationForm && !isLoggedIn) {
+      <form (ngSubmit)="register()">
+        <div class="form-group">
+          <label for="reg-username" class="form-label">Username</label>
+          <input
+            type="text"
+            id="reg-username"
+            [(ngModel)]="loginForm.username"
+            name="reg-username"
+            placeholder="Username"
+            required
+            [disabled]="isLoading"
+            class="form-input"
+          />
+        </div>
+        <div class="form-group">
+          <label for="reg-league" class="form-label">League</label>
+          <select
+            id="reg-league"
+            [(ngModel)]="loginForm.league"
+            name="reg-league"
+            required
+            [disabled]="isLoading"
+            class="form-input"
+          >
+            <option value="" disabled>Select your league</option>
+            @for (league of leagues; track league.id) {
+              <option [value]="league.id">{{ league.label }}</option>
+            }
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="reg-team" class="form-label">Team name</label>
+          <input
+            type="text"
+            id="reg-team"
+            [(ngModel)]="loginForm.team"
+            name="reg-team"
+            placeholder="Team name"
+            required
+            [disabled]="isLoading"
+            class="form-input"
+          />
+        </div>
+        <div class="form-group">
+          <label for="reg-password" class="form-label">Password</label>
+          <input
+            type="password"
+            id="reg-password"
+            [(ngModel)]="loginForm.password"
+            name="reg-password"
+            placeholder="Password (min 6 characters)"
+            required
+            minlength="6"
+            [disabled]="isLoading"
+            class="form-input"
+          />
+        </div>
+        <button type="submit" [disabled]="isLoading" class="login-button">
+          {{ isLoading ? 'Creating account...' : 'Create Account' }}
+        </button>
+        <div class="registration-link">
+          Already have an account?
+          <button type="button" (click)="showRegistrationForm = false">Sign in</button>
+        </div>
+      </form>
+    }
+
+    @if (!showRegistrationForm && !isLoggedIn) {
       <form (ngSubmit)="login()">
         <div class="form-group">
           <label for="username" class="form-label">Username</label>
@@ -80,13 +88,12 @@
             id="username"
             [(ngModel)]="loginForm.username"
             name="username"
-            placeholder="Enter your username for login"
+            placeholder="Enter your username"
             required
             [disabled]="isLoading"
             class="form-input"
           />
         </div>
-
         <div class="form-group">
           <label for="password" class="form-label">Password</label>
           <input
@@ -100,43 +107,28 @@
             class="form-input"
           />
         </div>
-
-        <div *ngIf="errorMessage" class="error-message">
-          {{ errorMessage }}
-        </div>
-
-        <button
-          type="submit"
-          [disabled]="isLoading"
-          class="login-button"
-        >
+        <button type="submit" [disabled]="isLoading" class="login-button">
           {{ isLoading ? 'Signing in...' : 'Sign In' }}
         </button>
-        
-        <div *ngIf="!isLoggedIn && errorMessage === null" class="registration-link">
-          Don't have an account? <button (click)="showRegistrationForm = true" type="button">Register here</button>
+        <div class="registration-link">
+          Don't have an account?
+          <button type="button" (click)="showRegistrationForm = true">Register here</button>
         </div>
       </form>
-    </div>
+    }
 
-    <div *ngIf="isLoggedIn" class="user-info">
-      <span>
-        Logged in as: <strong>{{ authService.getCurrentUser()?.username }}</strong>
-        ({{ authService.getCurrentUser()?.team }}) - {{ authService.getCurrentUser()?.league }}
-      </span>
-      <button 
-        (click)="logout()"
-        class="logout-button"
-      >
-        Logout
-      </button>
-    </div>
-
-    <!-- Welcome message when logged in -->
-    <div *ngIf="isLoggedIn" class="welcome-message">
-      <h2>Welcome to MSB Auction!</h2>
-      <p>You can now manage your team and participate in the auction.</p>
-    </div>
+    @if (isLoggedIn) {
+      <div class="user-info">
+        <span>
+          Logged in as: <strong>{{ authService.getCurrentUser()?.username }}</strong>
+          ({{ authService.getCurrentUser()?.team }}) - {{ authService.getCurrentUser()?.league }}
+        </span>
+        <button type="button" (click)="logout()" class="logout-button">Logout</button>
+      </div>
+      <div class="welcome-message">
+        <h2>Welcome to MSB Auction!</h2>
+        <p>You can now manage your team and participate in the auction.</p>
+      </div>
+    }
   </div>
 </div>
-

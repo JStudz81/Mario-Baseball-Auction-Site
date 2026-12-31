@@ -1,0 +1,105 @@
+<div class="page">
+  <section class="hero">
+    <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
+    <h2>League home</h2>
+    <p class="lede">Track the current draft, your budget, and trades for this league and season.</p>
+  </section>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+
+  <section class="cards">
+    <article class="card">
+      <p class="label">Draft status</p>
+      <h3>{{ summary()?.auction?.status || 'open' }}</h3>
+      <p>{{ summary()?.auction?.sold_count || 0 }} sold · {{ summary()?.auction?.remaining_count || 0 }} remaining</p>
+      <a routerLink="/auction">Open auction</a>
+    </article>
+    <article class="card">
+      <p class="label">Your team</p>
+      @if (summary()?.manager; as manager) {
+        <h3>{{ manager.team || manager.manager_name }}</h3>
+        <p>{{ manager.roster_count }} players · {{ manager.remaining | currency:'USD':'symbol':'1.0-0' }} left</p>
+        <a routerLink="/roster">View roster</a>
+      } @else {
+        <h3>Guest</h3>
+        <p>Sign in to see your budget and roster.</p>
+        <a routerLink="/login">Sign in</a>
+      }
+    </article>
+    <article class="card">
+      <p class="label">Draft results</p>
+      <h3>Winning bids</h3>
+      <p>Locked players and full bid history for this season.</p>
+      <a routerLink="/results">Open results</a>
+    </article>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h3>Recent trades</h3>
+      <p>Trades update rosters and do not rewrite auction results.</p>
+    </div>
+
+    @if (currentUser()?.is_admin) {
+      <form class="trade-form" (ngSubmit)="recordTrade()">
+        <label>
+          From team
+          <select [ngModel]="fromManagerId()" (ngModelChange)="onFromManagerChange($event)" name="from">
+            <option value="">Select team</option>
+            @for (manager of managers(); track manager.id) {
+              <option [value]="manager.id">{{ manager.team || manager.name }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Player
+          <select [ngModel]="playerId()" (ngModelChange)="playerId.set($event)" name="player">
+            <option value="">Select locked player</option>
+            @for (player of rosterPlayers(); track player.id) {
+              <option [value]="player.id">{{ player.name }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          To team
+          <select [ngModel]="toManagerId()" (ngModelChange)="toManagerId.set($event)" name="to">
+            <option value="">Select team</option>
+            @for (manager of managers(); track manager.id) {
+              <option [value]="manager.id">{{ manager.team || manager.name }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Note
+          <input type="text" [ngModel]="note()" (ngModelChange)="note.set($event)" name="note" placeholder="Optional note" />
+        </label>
+        <button type="submit">Record trade</button>
+      </form>
+      @if (tradeError()) {
+        <p class="error">{{ tradeError() }}</p>
+      }
+      @if (tradeSuccess()) {
+        <p class="success">{{ tradeSuccess() }}</p>
+      }
+    }
+
+    @if (trades().length === 0) {
+      <p class="empty">No trades have been recorded for this league and season.</p>
+    } @else {
+      <ul class="trade-list">
+        @for (trade of trades(); track trade.id) {
+          <li>
+            <strong>{{ trade.player_name }}</strong>
+            moved from {{ trade.from_team || trade.from_manager_name }}
+            to {{ trade.to_team || trade.to_manager_name }}
+            @if (trade.note) {
+              <span> — {{ trade.note }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </section>
+</div>

@@ -1,11 +1,12 @@
 import { Component, signal, computed, untracked, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { DataService } from '../data-manager.service';
-import type { Manager, Player, BudgetItem, League } from '../data-manager.service';
-import { AuthService, User } from '../services/auth.service';
+import type { Manager, Player, BudgetItem } from '../data-manager.service';
+import { AuthService } from '../services/auth.service';
 import { RealtimeService } from '../services/realtime.service';
+import { LeagueSeasonService } from '../services/league-season.service';
 
 @Component({
   selector: 'app-roster',
@@ -18,17 +19,17 @@ export class RosterComponent {
   players = signal<Player[]>([]);
   managers = signal<Manager[]>([]);
   budget = signal<BudgetItem[]>([]);
-  leagues = signal<League[]>([]);
-  selectedLeague = signal('Main');
   selectedManagerName = signal('');
   loadError = signal('');
+  saveError = signal('');
   playersLoaded = signal(false);
   managersLoaded = signal(false);
-  currentUser = signal<User | null>(null);
+  currentUser: AuthService['currentUser'];
+  positionDrafts = signal<Record<string, string>>({});
 
   managersInLeague = computed(() =>
     this.managers().filter((manager) =>
-      !manager.league_id || manager.league_id.toLowerCase() === this.selectedLeague().toLowerCase()
+      !manager.league_id || manager.league_id.toLowerCase() === this.leagueSeason.selectedLeague().toLowerCase()
     )
   );
 
@@ -44,15 +45,7 @@ export class RosterComponent {
     return manager.team || manager.name;
   });
 
-  rosterPlayers = computed(() => {
-    const name = this.selectedManagerName();
-    if (!name) {
-      return [];
-    }
-    return this.players()
-      .filter((player) => player.bidder === name)
-      .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
-  });
+  rosterPlayers = computed(() => this.players());
 
   rosterSize = computed(() => this.rosterPlayers().length);
 
@@ -71,76 +64,100 @@ export class RosterComponent {
 
   remaining = computed(() => this.cap() - this.spent());
 
+  canEditRoles = computed(() => {
+    const user = this.currentUser();
+    const manager = this.selectedManager();
+    if (!user || !manager) {
+      return false;
+    }
+    return Boolean(user.is_admin) || user.username === manager.name;
+  });
+
   constructor(
     private dataService: DataService,
-    private authService: AuthService,
+    public authService: AuthService,
     private realtimeService: RealtimeService,
-    private router: Router
+    public leagueSeason: LeagueSeasonService,
+    private router: Router,
+    private route: ActivatedRoute
   ) {
+    this.currentUser = this.authService.currentUser;
     effect(() => {
-      if (this.realtimeService.revision() === 0) {
-        return;
-      }
-      untracked(() => this.loadPlayers());
+      this.leagueSeason.contextKey();
+      this.realtimeService.revision();
+      untracked(() => this.loadLeagueData());
     });
   }
 
   ngOnInit(): void {
-    const user = this.authService.getCurrentUser();
-    this.currentUser.set(user);
-    if (user?.league) {
-      this.selectedLeague.set(user.league);
+    const routeManagerId = this.route.snapshot.paramMap.get('managerId');
+    if (routeManagerId) {
+      this.selectedManagerName.set('');
     }
-
-    this.dataService.getLeagues().subscribe({
-      next: (leagues) => {
-        this.leagues.set(leagues);
-        if (leagues.length && !leagues.some((league) => league.id === this.selectedLeague())) {
-          this.selectedLeague.set(leagues[0].id);
-          this.loadLeagueData();
-        }
-      },
-      error: () => this.loadError.set('Could not load leagues. Start the auction server and refresh.')
-    });
-
-    this.dataService.getBudget().subscribe({
-      next: (data) => this.budget.set(data),
-      error: () => this.loadError.set('Could not load budgets. Start the auction server and refresh.')
-    });
-
-    this.loadLeagueData();
-  }
-
-  selectLeague(leagueId: string): void {
-    if (!leagueId || leagueId === this.selectedLeague()) {
-      return;
-    }
-    this.selectedLeague.set(leagueId);
-    this.selectedManagerName.set('');
-    this.playersLoaded.set(false);
-    this.managersLoaded.set(false);
     this.loadLeagueData();
   }
 
   selectManager(managerName: string): void {
     this.selectedManagerName.set(managerName);
+    this.loadRoster();
   }
 
   navigateToAuction(): void {
     this.router.navigate(['/auction']);
   }
 
+  positionValue(player: Player): string {
+    return this.positionDrafts()[String(player.id)] ?? player.position ?? '';
+  }
+
+  updatePositionDraft(player: Player, value: string): void {
+    this.positionDrafts.update((current) => ({ ...current, [String(player.id)]: value }));
+  }
+
+  savePosition(player: Player): void {
+    if (!player.locked) {
+      return;
+    }
+    this.saveError.set('');
+    this.dataService.updateRosterRole(
+      player.id,
+      this.leagueSeason.selectedLeague(),
+      this.leagueSeason.selectedSeason(),
+      { position: this.positionValue(player) }
+    ).subscribe({
+      next: () => this.loadRoster(),
+      error: (error) => this.saveError.set(error?.error?.error || 'Could not save position.'),
+    });
+  }
+
+  toggleCaptain(player: Player): void {
+    if (!player.locked) {
+      return;
+    }
+    this.saveError.set('');
+    this.dataService.updateRosterRole(
+      player.id,
+      this.leagueSeason.selectedLeague(),
+      this.leagueSeason.selectedSeason(),
+      { is_captain: !player.is_captain }
+    ).subscribe({
+      next: () => this.loadRoster(),
+      error: (error) => this.saveError.set(error?.error?.error || 'Could not update captain.'),
+    });
+  }
+
   private loadLeagueData(): void {
-    this.loadPlayers();
     this.loadManagers();
+    this.loadBudget();
   }
 
   private loadManagers(): void {
-    this.dataService.getManagersByLeague(this.selectedLeague()).subscribe({
+    this.dataService.getManagersByLeague(this.leagueSeason.selectedLeague()).subscribe({
       next: (data) => {
         this.managers.set(data);
         this.managersLoaded.set(true);
         this.applyDefaultTeam();
+        this.loadRoster();
       },
       error: () => {
         this.managersLoaded.set(true);
@@ -149,22 +166,48 @@ export class RosterComponent {
     });
   }
 
-  private loadPlayers(): void {
-    this.dataService.getPlayers(this.selectedLeague()).subscribe({
-      next: (data) => {
-        this.players.set(data);
+  private loadBudget(): void {
+    this.dataService.getBudget(this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
+      next: (data) => this.budget.set(data),
+      error: () => this.loadError.set('Could not load budgets. Start the auction server and refresh.')
+    });
+  }
+
+  private loadRoster(): void {
+    const managerName = this.selectedManagerName();
+    if (!managerName) {
+      this.players.set([]);
+      this.playersLoaded.set(true);
+      return;
+    }
+    this.dataService.getRoster(
+      this.leagueSeason.selectedLeague(),
+      this.leagueSeason.selectedSeason(),
+      managerName
+    ).subscribe({
+      next: (result) => {
+        this.players.set(result.players);
         this.loadError.set('');
         this.playersLoaded.set(true);
       },
       error: () => {
         this.playersLoaded.set(true);
-        this.loadError.set('Could not load players. Start the auction server and refresh.');
+        this.loadError.set('Could not load roster. Start the auction server and refresh.');
       }
     });
   }
 
   private applyDefaultTeam(): void {
     const managers = this.managersInLeague();
+    const routeManagerId = this.route.snapshot.paramMap.get('managerId');
+    if (routeManagerId) {
+      const match = managers.find((manager) => manager.id === routeManagerId);
+      if (match) {
+        this.selectedManagerName.set(match.name);
+        return;
+      }
+    }
+
     const current = this.selectedManagerName();
     if (current && managers.some((manager) => manager.name === current)) {
       return;

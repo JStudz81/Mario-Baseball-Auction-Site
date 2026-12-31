@@ -2,14 +2,16 @@
   <aside class="sidebar">
     <h2 class="sidebar-title">Auction Draft</h2>
 
-    <!-- Show logged-in user info if authenticated -->
-    @if (currentUser()) {
+    @if (currentUser(); as user) {
       <div class="user-info">
         <p class="user-label">Logged in as:</p>
-        <span class="user-name">{{ currentUser()?.username }}</span>
-        <span class="user-team">{{ currentUser()?.team }}</span>
-        <span class="user-league">{{ currentUser()?.league }}</span>
+        <span class="user-name">{{ user.username }}</span>
+        <span class="user-team">{{ user.team }}</span>
+        <span class="user-league">{{ user.league }} · {{ leagueSeason.selectedSeason() }}</span>
       </div>
+      @if (myRemaining() !== null) {
+        <p class="my-budget">Your budget left: <strong>{{ myRemaining() | currency:'USD':'symbol':'1.0-0' }}</strong></p>
+      }
     } @else {
       <div class="user-info">
         <p class="user-label">Not logged in</p>
@@ -19,18 +21,36 @@
 
     <button type="button" class="roster-link" (click)="navigateToRoster()">View roster</button>
 
-    <label class="field" for="league-select">
-      <span class="field-label">League</span>
-      <select
-        id="league-select"
-        [ngModel]="selectedLeague()"
-        (ngModelChange)="selectLeague($event)"
-      >
-        @for (league of leagues(); track league.id) {
-          <option [value]="league.id">{{ league.label }}</option>
+    <p class="status-line">
+      Draft {{ auctionState()?.status || 'open' }}
+      · {{ auctionState()?.sold_count || 0 }} sold
+      · {{ auctionState()?.remaining_count || 0 }} left
+    </p>
+
+    @if (auctionState()?.nomination_enabled) {
+      <div class="nomination-box">
+        <p class="budget-heading">On the block</p>
+        @if (auctionState()?.nominated_player; as nominated) {
+          <p class="nominated-name">{{ nominated.name }}</p>
+          <p class="timer">{{ remainingSeconds() }}s left</p>
+        } @else {
+          <p class="user-note">Waiting for the next nomination</p>
         }
-      </select>
-    </label>
+      </div>
+    }
+
+    @if (currentUser()?.is_admin) {
+      <div class="admin-actions">
+        <button type="button" class="roster-link" (click)="lockDraft()">Lock draft</button>
+        <button type="button" class="roster-link" (click)="toggleNominationMode()">
+          {{ auctionState()?.nomination_enabled ? 'Disable nomination mode' : 'Enable nomination mode' }}
+        </button>
+      </div>
+    }
+
+    @if (actionError()) {
+      <p class="bid-error">{{ actionError() }}</p>
+    }
 
     <label class="field" for="player-search">
       <span class="sr-only">Search players</span>
@@ -66,7 +86,7 @@
     }
     <div class="player-grid">
       @for (player of filteredPlayers(); track player.id) {
-        <article class="player-card">
+        <article class="player-card" [class.player-card--sold]="player.locked">
           <div class="player-photo-frame">
             @if (player.image) {
               <img class="player-photo" [src]="player.image" [alt]="player.name" />
@@ -79,7 +99,13 @@
             <p class="player-code">{{ player.code }}</p>
             <h3 class="player-name">{{ player.name }}</h3>
 
-            @if (player.bidder || player.amount) {
+            @if (player.locked) {
+              <div class="player-meta">
+                <span class="badge badge-sold">Sold</span>
+                <span class="badge badge-bidder">{{ player.bidder }}</span>
+                <span class="badge badge-amount">{{ player.winning_amount | currency:'USD':'symbol':'1.0-0' }}</span>
+              </div>
+            } @else if (player.bidder || player.amount) {
               <div class="player-meta">
                 @if (player.bidder) {
                   <span class="badge badge-bidder">{{ player.bidder }}</span>
@@ -90,18 +116,34 @@
               </div>
             }
 
-            <button
-              type="button"
-              class="bid-btn"
-              [class.bid-btn--raise]="player.bidder"
-              (click)="showBidDialog(player)"
-            >
-              @if (player.bidder) {
-                Raise bid — {{ player.amount | currency:'USD':'symbol':'1.0-0' }}
-              } @else {
-                Bid on {{ player.name }}
-              }
-            </button>
+            @if (player.locked) {
+              <button type="button" class="bid-btn bid-btn--sold" disabled>Locked</button>
+            } @else {
+              <button
+                type="button"
+                class="bid-btn"
+                [class.bid-btn--raise]="player.bidder"
+                [disabled]="!canBid(player)"
+                (click)="showBidDialog(player)"
+              >
+                @if (player.bidder) {
+                  Raise bid — {{ player.amount | currency:'USD':'symbol':'1.0-0' }}
+                } @else {
+                  Bid on {{ player.name }}
+                }
+              </button>
+            }
+
+            @if (currentUser()?.is_admin && !player.locked) {
+              <div class="admin-card-actions">
+                @if (player.bidder) {
+                  <button type="button" class="mini-btn" (click)="lockPlayer(player)">Lock</button>
+                }
+                @if (auctionState()?.nomination_enabled && !auctionState()?.nominated_player_id) {
+                  <button type="button" class="mini-btn" (click)="nominate(player)">Nominate</button>
+                }
+              </div>
+            }
           </div>
         </article>
       }

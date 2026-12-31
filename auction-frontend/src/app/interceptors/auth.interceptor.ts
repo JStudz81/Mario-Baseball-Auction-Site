@@ -10,12 +10,6 @@ import { Observable, throwError } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { AuthService } from '../services/auth.service';
 
-export interface User {
-  name: string;
-  team: string;
-  token?: string;
-}
-
 @Injectable()
 export class AuthInterceptor implements HttpInterceptor {
   constructor(private authService: AuthService) {}
@@ -26,7 +20,6 @@ export class AuthInterceptor implements HttpInterceptor {
   ): Observable<HttpEvent<unknown>> {
     const currentUser = this.authService.getCurrentUser();
 
-    // If user is logged in, add auth token (or custom header) to the request
     if (currentUser && currentUser.token) {
       const clonedRequest = request.clone({
         setHeaders: {
@@ -35,8 +28,7 @@ export class AuthInterceptor implements HttpInterceptor {
       });
       return next.handle(clonedRequest).pipe(
         catchError((error: HttpErrorResponse) => {
-          // If 401 Unauthorized, logout the user
-          if (error.status === 401) {
+          if (error.status === 401 && request.url.includes('/auth/me')) {
             this.authService.logout();
           }
           return throwError(() => error);

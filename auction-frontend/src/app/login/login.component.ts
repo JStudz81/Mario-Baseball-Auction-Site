@@ -2,109 +2,82 @@ import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../services/auth.service';
-import { environment } from '../../environments/environment';
+import { DataService, League } from '../data-manager.service';
 
 @Component({
-  imports: [FormsModule, ReactiveFormsModule, CommonModule],
+  imports: [FormsModule, CommonModule],
   selector: 'app-login',
   styleUrl: './login.css',
   templateUrl: './login.html',
 })
 export class Login {
-  loginForm: any = {
+  loginForm = {
     username: '',
     password: '',
     team: '',
     league: ''
   };
-  
-  errorMessage: string | null = null;
-  isLoading: boolean = false;
-  showRegistrationForm: boolean = false;
-  leagues: string[] = [];
-  teamsForLeagues: Record<string, string[]> = {};
 
-  private apiUrl = environment.apiUrl;
+  errorMessage: string | null = null;
+  isLoading = false;
+  showRegistrationForm = false;
+  leagues: League[] = [];
 
   constructor(
-    private authService: AuthService,
+    public authService: AuthService,
+    private dataService: DataService,
     private router: Router
   ) {
-    // Fetch available leagues on init
-    this.loadLeagues();
-  }
-
-  async loadLeagues(): Promise<void> {
-    try {
-      const response = await fetch(this.apiUrl + '/leagues');
-      if (response.ok) {
-        const data = await response.json();
-        this.leagues = data.map((l: any) => l.label);
+    this.dataService.getLeagues().subscribe({
+      next: (leagues) => {
+        this.leagues = leagues || [];
+      },
+      error: () => {
+        this.errorMessage = 'Could not load leagues. Start the auction server and refresh.';
       }
-    } catch (error) {
-      console.error('Failed to load leagues:', error);
-    }
+    });
   }
-
-  async loadTeamsForLeague(league: string): Promise<void> {
-    try {
-      const response = await fetch(this.apiUrl +  `/leagues/${encodeURIComponent(league)}/managers`);
-      if (response.ok) {
-        const data = await response.json();
-        this.leaguesTeams[league] = data.map((m: any) => m.team).filter((t: string) => t);
-      }
-    } catch (error) {
-      console.error('Failed to load teams for league:', error);
-    }
-  }
-
-  leaguesTeams: Record<string, string[]> = {};
 
   async login(): Promise<void> {
     this.isLoading = true;
     this.errorMessage = null;
-    
+
     const result = await this.authService.login(
       this.loginForm.username,
       this.loginForm.password
     );
-    
+
     if (result.success) {
-      // Navigate to dashboard after successful login
-      setTimeout(() => {
-        this.router.navigate(['/auction']);
-      }, 500);
+      this.router.navigate(['/home']);
     } else {
       this.errorMessage = result.error || 'Invalid credentials';
     }
-    
+
     this.isLoading = false;
   }
 
   async register(): Promise<void> {
+    this.errorMessage = null;
     if (!this.loginForm.username || !this.loginForm.password || !this.loginForm.team || !this.loginForm.league) {
       this.errorMessage = 'All fields are required';
       return;
     }
 
-    // Load teams for the selected league to populate the team dropdown
-    await this.loadTeamsForLeague(this.loginForm.league);
-
+    this.isLoading = true;
     const result = await this.authService.register(
       this.loginForm.username,
       this.loginForm.password,
       this.loginForm.team,
       this.loginForm.league
     );
-    
+
     if (result.success) {
-      this.router.navigate(['/auction']);
+      this.router.navigate(['/home']);
     } else {
       this.errorMessage = result.error || 'Registration failed';
     }
-    
+
     this.isLoading = false;
   }
 
@@ -112,18 +85,9 @@ export class Login {
     this.authService.logout();
     this.loginForm = { username: '', password: '', team: '', league: '' };
     this.errorMessage = null;
-    // Navigate back to login after logout
-    setTimeout(() => {
-      this.router.navigate(['/login']);
-    }, 500);
   }
 
-  navigateToAuction(): void {
-    this.router.navigate(['/auction']);
-  }
-  
   get isLoggedIn(): boolean {
-    return !!this.authService.getCurrentUser();
+    return this.authService.isLoggedIn();
   }
 }
-

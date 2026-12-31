@@ -1,9 +1,10 @@
-// data-manager.service.ts
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, BehaviorSubject, tap, map } from 'rxjs';
-import { AuthService } from './services/auth.service';
+import { Observable, map } from 'rxjs';
 import { environment } from '../environments/environment';
+import type { League, Season } from './services/league-season.service';
+
+export type { League, Season };
 
 export interface Player {
   id: string | number;
@@ -13,11 +14,30 @@ export interface Player {
   image: string;
   bidder: string | null;
   amount: number;
+  locked?: boolean;
+  owner?: string | null;
+  owner_id?: string | null;
+  winning_amount?: number | null;
+  position?: string | null;
+  is_captain?: boolean;
+  source?: string | null;
+  holder?: string | null;
+  history?: BidHistoryItem[];
+}
+
+export interface BidHistoryItem {
+  id: number;
+  player_id: string;
+  bidder: string;
+  amount: number;
+  timestamp: string;
+  league_id: string;
+  season_id: string;
 }
 
 export interface BidResult {
   message: string;
-  bid: { id: number; player_id: string; bidder: string; amount: number; league_id: string };
+  bid: { id: number; player_id: string; bidder: string; amount: number; league_id: string; season_id: string };
   player: Player;
   remaining: number;
   budget: number;
@@ -25,8 +45,11 @@ export interface BidResult {
 
 export interface BudgetItem {
   manager_id: string;
+  manager_name?: string;
   team_name?: string;
   amount: number;
+  season_id?: string;
+  league_id?: string;
 }
 
 export interface Manager {
@@ -37,58 +60,211 @@ export interface Manager {
   league_id?: string;
 }
 
-export interface League {
-  id: string;
-  label: string;
+export interface AuctionState {
+  season_id: string;
+  league_id: string;
+  status: 'open' | 'locked' | string;
+  nomination_enabled: boolean;
+  nominated_player_id: string | null;
+  nomination_ends_at: number | null;
+  remaining_ms: number;
+  nominated_player: Player | null;
+  sold_count: number;
+  remaining_count: number;
+  player_count: number;
+}
+
+export interface Trade {
+  id: number;
+  season_id: string;
+  league_id: string;
+  from_manager_id: string;
+  to_manager_id: string;
+  player_id: string;
+  note?: string | null;
+  created_at: string;
+  player_name: string;
+  player_image?: string;
+  from_manager_name: string;
+  from_team?: string;
+  to_manager_name: string;
+  to_team?: string;
+}
+
+export interface HomeSummary {
+  auction: AuctionState;
+  trades: Trade[];
+  manager: {
+    manager_id: string;
+    manager_name: string;
+    team: string;
+    budget: number;
+    spent: number;
+    remaining: number;
+    roster_count: number;
+  } | null;
+}
+
+export interface RosterResponse {
+  manager: Manager | null;
+  players: Player[];
 }
 
 @Injectable({
   providedIn: 'root',
 })
 export class DataService {
-  // Mock player data as fallback when backend is unavailable
-  private mockPlayers: Player[] = [
-    { id: 1, name: "Mario", code: "MARIO", number: 1, image: "", bidder: null, amount: 0 },
-    { id: 2, name: "Luigi", code: "LUIGI", number: 2, image: "", bidder: null, amount: 0 },
-    { id: 3, name: "Peach", code: "PEACH", number: 3, image: "", bidder: null, amount: 0 },
-    { id: 4, name: "Daisy", code: "DAISY", number: 4, image: "", bidder: null, amount: 0 },
-    { id: 5, name: "Yoshi", code: "YOSHI", number: 5, image: "", bidder: null, amount: 0 },
-    { id: 6, name: "Wario", code: "WARIO", number: 6, image: "", bidder: null, amount: 0 },
-    { id: 7, name: "Waluigi", code: "WALUIGI", number: 7, image: "", bidder: null, amount: 0 },
-    { id: 8, name: "Bowser", code: "BOWSER", number: 8, image: "", bidder: null, amount: 0 },
-  ];
-
   private apiUrl = environment.apiUrl;
 
-  private playersSubject = new BehaviorSubject<Player[]>(this.mockPlayers); // Load mock data by default
-  private budgetSubject = new BehaviorSubject<BudgetItem[]>([]);
-  private managersSubject = new BehaviorSubject<Manager[]>([]);
-  private leaguesSubject = new BehaviorSubject<any[]>([]);
+  constructor(private http: HttpClient) {}
 
-  constructor(private http: HttpClient, private authService: AuthService) {}
+  private scope(leagueId: string, seasonId: string): string {
+    return `league=${encodeURIComponent(leagueId)}&season=${encodeURIComponent(seasonId)}`;
+  }
 
-  getPlayers(leagueId = 'main'): Observable<Player[]> {
-    return this.http.get<Player[]>(`${this.apiUrl}/players?league=${encodeURIComponent(leagueId)}`).pipe(
-      map(players => (players || []).map(player => this.normalizePlayer(player))),
-      tap(players => this.playersSubject.next(players))
+  getPlayers(leagueId = 'Main', seasonId = '2027'): Observable<Player[]> {
+    return this.http.get<Player[]>(`${this.apiUrl}/players?${this.scope(leagueId, seasonId)}`).pipe(
+      map((players) => (players || []).map((player) => this.normalizePlayer(player)))
     );
   }
 
-  placeBid(playerId: string | number, bidder: string, amount: number, leagueId: string): Observable<BidResult> {
-    console.log(this.authService.getCurrentUser());
-    
+  placeBid(playerId: string | number, amount: number, leagueId: string, seasonId: string): Observable<BidResult> {
     return this.http.post<BidResult>(`${this.apiUrl}/api/bids/place`, {
       player_id: playerId,
-      bidder,
       amount,
       league_id: leagueId,
-      token: this.authService.getCurrentUser()?.token
+      season_id: seasonId,
     }).pipe(
-      map(result => ({
+      map((result) => ({
         ...result,
         player: this.normalizePlayer(result.player),
       }))
     );
+  }
+
+  getBudget(leagueId = 'Main', seasonId = '2027'): Observable<BudgetItem[]> {
+    return this.http.get<BudgetItem[]>(`${this.apiUrl}/budget?${this.scope(leagueId, seasonId)}`);
+  }
+
+  getLeagues(): Observable<League[]> {
+    return this.http.get<League[]>(`${this.apiUrl}/leagues`);
+  }
+
+  getSeasons(): Observable<Season[]> {
+    return this.http.get<Season[]>(`${this.apiUrl}/seasons`);
+  }
+
+  getManagersByLeague(leagueId: string): Observable<Manager[]> {
+    return this.http.get<Manager[]>(`${this.apiUrl}/leagues/${encodeURIComponent(leagueId)}/managers`);
+  }
+
+  getManagers(): Observable<Manager[]> {
+    return this.http.get<Manager[]>(`${this.apiUrl}/managers`);
+  }
+
+  getAuctionState(leagueId: string, seasonId: string): Observable<AuctionState> {
+    return this.http.get<AuctionState>(`${this.apiUrl}/api/auction-state?${this.scope(leagueId, seasonId)}`);
+  }
+
+  getHomeSummary(leagueId: string, seasonId: string, managerName?: string | null): Observable<HomeSummary> {
+    const manager = managerName ? `&manager=${encodeURIComponent(managerName)}` : '';
+    return this.http.get<HomeSummary>(`${this.apiUrl}/api/home?${this.scope(leagueId, seasonId)}${manager}`);
+  }
+
+  getRoster(leagueId: string, seasonId: string, managerName?: string | null): Observable<RosterResponse> {
+    const manager = managerName ? `&manager=${encodeURIComponent(managerName)}` : '';
+    return this.http.get<RosterResponse>(`${this.apiUrl}/api/roster?${this.scope(leagueId, seasonId)}${manager}`).pipe(
+      map((result) => ({
+        ...result,
+        players: (result.players || []).map((player) => this.normalizePlayer(player)),
+      }))
+    );
+  }
+
+  getDraftResults(leagueId: string, seasonId: string): Observable<Player[]> {
+    return this.http.get<Player[]>(`${this.apiUrl}/api/draft-results?${this.scope(leagueId, seasonId)}`).pipe(
+      map((players) => (players || []).map((player) => this.normalizePlayer(player)))
+    );
+  }
+
+  getBidHistory(leagueId: string, seasonId: string, playerId?: string | number): Observable<BidHistoryItem[]> {
+    const player = playerId != null ? `&player_id=${encodeURIComponent(String(playerId))}` : '';
+    return this.http.get<{ data: BidHistoryItem[] }>(
+      `${this.apiUrl}/api/bids/history?${this.scope(leagueId, seasonId)}${player}`
+    ).pipe(map((result) => result.data || []));
+  }
+
+  getTrades(leagueId: string, seasonId: string): Observable<Trade[]> {
+    return this.http.get<Trade[]>(`${this.apiUrl}/api/trades?${this.scope(leagueId, seasonId)}`);
+  }
+
+  recordTrade(payload: {
+    league_id: string;
+    season_id: string;
+    from_manager_id: string;
+    to_manager_id: string;
+    player_id: string;
+    note?: string;
+  }): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}/api/trades`, payload);
+  }
+
+  lockPlayer(playerId: string | number, leagueId: string, seasonId: string): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}/api/auction/lock-player`, {
+      player_id: playerId,
+      league_id: leagueId,
+      season_id: seasonId,
+    });
+  }
+
+  lockDraft(leagueId: string, seasonId: string): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}/api/auction/lock-draft`, {
+      league_id: leagueId,
+      season_id: seasonId,
+    });
+  }
+
+  setNominationMode(enabled: boolean, leagueId: string, seasonId: string): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}/api/auction/nomination-mode`, {
+      enabled,
+      league_id: leagueId,
+      season_id: seasonId,
+    });
+  }
+
+  nominatePlayer(playerId: string | number, leagueId: string, seasonId: string, seconds = 30): Observable<AuctionState> {
+    return this.http.post<AuctionState>(`${this.apiUrl}/api/auction/nominate`, {
+      player_id: playerId,
+      league_id: leagueId,
+      season_id: seasonId,
+      seconds,
+    });
+  }
+
+  clearNomination(leagueId: string, seasonId: string): Observable<AuctionState> {
+    return this.http.post<AuctionState>(`${this.apiUrl}/api/auction/clear-nomination`, {
+      league_id: leagueId,
+      season_id: seasonId,
+    });
+  }
+
+  updateRosterRole(
+    playerId: string | number,
+    leagueId: string,
+    seasonId: string,
+    updates: { position?: string | null; is_captain?: boolean }
+  ): Observable<unknown> {
+    return this.http.patch(
+      `${this.apiUrl}/api/roster/${encodeURIComponent(String(playerId))}?${this.scope(leagueId, seasonId)}`,
+      updates
+    );
+  }
+
+  resetDraft(leagueId: string, seasonId: string): Observable<unknown> {
+    return this.http.post(`${this.apiUrl}/api/reset-bids?${this.scope(leagueId, seasonId)}`, {
+      league_id: leagueId,
+      season_id: seasonId,
+    });
   }
 
   private normalizePlayer(player: Player): Player {
@@ -97,43 +273,10 @@ export class DataService {
       bidder: player.bidder ?? null,
       amount: Number(player.amount) || 0,
       image: player.image || '',
+      locked: Boolean(player.locked),
+      owner: player.owner ?? null,
+      winning_amount: player.winning_amount == null ? null : Number(player.winning_amount),
+      is_captain: Boolean(player.is_captain),
     };
   }
-
-  getBudget(): Observable<BudgetItem[]> {
-    return this.http.get<BudgetItem[]>(this.apiUrl + '/budget').pipe(
-      tap(budgets => this.budgetSubject.next(budgets))
-    );
-  }
-
-  getLeagues(): Observable<League[]> {
-    return this.http.get<League[]>(this.apiUrl + '/leagues').pipe(
-      tap(leagues => this.leaguesSubject.next(leagues))
-    );
-  }
-
-  getManagersByLeague(leagueId: string): Observable<Manager[]> {
-    return this.http.get<Manager[]>(`${this.apiUrl}/leagues/${encodeURIComponent(leagueId)}/managers`).pipe(
-      tap(managers => this.managersSubject.next(managers))
-    );
-  }
-
-  getManagers(): Observable<Manager[]> {
-    return this.http.get<Manager[]>(this.apiUrl + '/managers').pipe(
-      tap(managers => this.managersSubject.next(managers))
-    );
-  }
-
-  loadPlayers(players: Player[]): void {
-    this.playersSubject.next(players);
-  }
-
-  setBudget(budgets: BudgetItem[]): void {
-    this.budgetSubject.next(budgets);
-  }
-
-  setManagers(managers: Manager[]): void {
-    this.managersSubject.next(managers);
-  }
-
 }

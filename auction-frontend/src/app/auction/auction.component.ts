@@ -4,10 +4,10 @@ import { DataService } from '../data-manager.service';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 
-
-import type { Manager, Player, BudgetItem, League } from '../data-manager.service';
-import { AuthService, User } from '../services/auth.service';
+import type { Manager, Player, BudgetItem, AuctionState } from '../data-manager.service';
+import { AuthService } from '../services/auth.service';
 import { RealtimeService } from '../services/realtime.service';
+import { LeagueSeasonService } from '../services/league-season.service';
 
 export type { Player, BudgetItem };
 
@@ -22,8 +22,8 @@ export class AuctionComponent {
   players = signal<Player[]>([]);
   managers = signal<Manager[]>([]);
   budget = signal<BudgetItem[]>([]);
-  leagues = signal<League[]>([]);
-  selectedLeague = signal('Main');
+  auctionState = signal<AuctionState | null>(null);
+  remainingMs = signal(0);
   selectedPlayerId = signal<string | number | undefined>(undefined);
   selectedPlayer = computed(() => {
     const selectedId = this.selectedPlayerId();
@@ -35,13 +35,16 @@ export class AuctionComponent {
   bidAmount = signal(1);
   bidError = signal('');
   loadError = signal('');
+  actionError = signal('');
   bidding = signal(false);
   searchQuery = signal('');
   playersLoaded = signal(false);
-  currentUser = signal<User | null>(null);
+  currentUser: AuthService['currentUser'];
 
   managersInLeague = computed(() =>
-    this.managers().filter((manager) => manager.league_id === this.selectedLeague())
+    this.managers().filter((manager) =>
+      !manager.league_id || manager.league_id.toLowerCase() === this.leagueSeason.selectedLeague().toLowerCase()
+    )
   );
 
   filteredPlayers = computed(() => {
@@ -49,30 +52,42 @@ export class AuctionComponent {
     const source = query
       ? this.players().filter((player) =>
           player.name?.toLowerCase().includes(query) ||
-          player.code?.toLowerCase().includes(query) ||
-          (player.number != null && String(player.number).includes(query))
+          player.code?.toLowerCase().includes(query)
         )
       : this.players();
 
-    return [...source].sort((a, b) => b.amount - a.amount);
+    return [...source].sort((a, b) => Number(b.locked) - Number(a.locked) || b.amount - a.amount);
+  });
+
+  myRemaining = computed(() => {
+    const user = this.currentUser();
+    if (!user) {
+      return null;
+    }
+    return this.remainingBudget(user.username);
   });
 
   constructor(
-    private dataService: DataService, 
-    private authService: AuthService,
+    private dataService: DataService,
+    public authService: AuthService,
     private realtimeService: RealtimeService,
+    public leagueSeason: LeagueSeasonService,
     private router: Router
   ) {
+    this.currentUser = this.authService.currentUser;
     effect(() => {
-      if (this.realtimeService.revision() === 0) {
-        return;
-      }
-      untracked(() => this.loadPlayers());
+      this.leagueSeason.contextKey();
+      this.realtimeService.revision();
+      untracked(() => this.reloadAll());
     });
 
     effect(() => {
       const player = this.selectedPlayer();
       if (!player) {
+        return;
+      }
+      if (player.locked) {
+        untracked(() => this.cancelBid());
         return;
       }
       const minimum = this.minimumBid(player);
@@ -82,51 +97,34 @@ export class AuctionComponent {
         }
       });
     });
+
+    setInterval(() => {
+      const state = this.auctionState();
+      if (!state?.nomination_ends_at) {
+        this.remainingMs.set(0);
+        return;
+      }
+      this.remainingMs.set(Math.max(0, state.nomination_ends_at - Date.now()));
+    }, 250);
   }
 
   ngOnInit(): void {
-    this.dataService.getLeagues().subscribe({
-      next: (leagues) => {
-        this.leagues.set(leagues);
-        if (leagues.length && !leagues.some((league) => league.id === this.selectedLeague())) {
-          this.selectedLeague.set(leagues[0].id);
-        }
-      },
-      error: () => this.loadError.set('Could not load leagues. Start the auction server and refresh.')
-    });
-
-    this.dataService.getBudget().subscribe({
-      next: (data) => this.budget.set(data),
-      error: () => this.loadError.set('Could not load budgets. Start the auction server and refresh.')
-    });
-
-    this.dataService.getManagersByLeague(this.selectedLeague()).subscribe({
-      next: (data) => this.managers.set(data),
-      error: () => this.loadError.set('Could not load managers. Start the auction server and refresh.')
-    });
-
-    // Load current authenticated user
-    this.currentUser.set(this.authService.getCurrentUser())
-    console.log(this.currentUser())
-
-    this.loadPlayers();
+    this.reloadAll();
   }
 
-  selectLeague(leagueId: string): void {
-    if (!leagueId || leagueId === this.selectedLeague()) {
-      return;
-    }
-    this.selectedLeague.set(leagueId);
-    this.playersLoaded.set(false);
+  remainingSeconds(): number {
+    return Math.ceil(this.remainingMs() / 1000);
+  }
+
+  reloadAll(): void {
     this.loadPlayers();
-    this.dataService.getManagersByLeague(this.selectedLeague()).subscribe({
-      next: (data) => this.managers.set(data),
-      error: () => this.loadError.set('Could not load managers. Start the auction server and refresh.')
-    });
+    this.loadManagers();
+    this.loadBudget();
+    this.loadAuctionState();
   }
 
   loadPlayers(): void {
-    this.dataService.getPlayers(this.selectedLeague()).subscribe({
+    this.dataService.getPlayers(this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
       next: (data) => {
         this.players.set(data);
         this.loadError.set('');
@@ -136,6 +134,29 @@ export class AuctionComponent {
         this.playersLoaded.set(true);
         this.loadError.set('Could not load players. Start the auction server and refresh.');
       }
+    });
+  }
+
+  loadManagers(): void {
+    this.dataService.getManagersByLeague(this.leagueSeason.selectedLeague()).subscribe({
+      next: (data) => this.managers.set(data),
+      error: () => this.loadError.set('Could not load managers. Start the auction server and refresh.')
+    });
+  }
+
+  loadBudget(): void {
+    this.dataService.getBudget(this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
+      next: (data) => this.budget.set(data),
+      error: () => this.loadError.set('Could not load budgets. Start the auction server and refresh.')
+    });
+  }
+
+  loadAuctionState(): void {
+    this.dataService.getAuctionState(this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
+      next: (state) => {
+        this.auctionState.set(state);
+        this.remainingMs.set(state.remaining_ms || 0);
+      },
     });
   }
 
@@ -150,8 +171,16 @@ export class AuctionComponent {
 
   spentBy(managerName: string, exceptPlayerId?: string | number): number {
     return this.players()
-      .filter((player) => player.bidder === managerName && player.id !== exceptPlayerId)
-      .reduce((sum, player) => sum + (Number(player.amount) || 0), 0);
+      .filter((player) => {
+        if (exceptPlayerId != null && String(player.id) === String(exceptPlayerId)) {
+          return false;
+        }
+        if (player.locked) {
+          return player.bidder === managerName;
+        }
+        return player.bidder === managerName;
+      })
+      .reduce((sum, player) => sum + (player.locked ? Number(player.winning_amount) || 0 : Number(player.amount) || 0), 0);
   }
 
   remainingBudget(managerName: string): number {
@@ -162,7 +191,21 @@ export class AuctionComponent {
     return (Number(player?.amount) || 0) + 1;
   }
 
+  canBid(player: Player): boolean {
+    const state = this.auctionState();
+    if (player.locked || state?.status === 'locked') {
+      return false;
+    }
+    if (state?.nomination_enabled) {
+      return String(state.nominated_player_id) === String(player.id);
+    }
+    return true;
+  }
+
   showBidDialog(player: Player): void {
+    if (!this.canBid(player)) {
+      return;
+    }
     this.selectedPlayerId.set(player.id);
     this.bidAmount.set(this.minimumBid(player));
     this.bidError.set('');
@@ -178,47 +221,76 @@ export class AuctionComponent {
       this.bidError.set('Choose a player first.');
       return;
     }
-    
-    const user = this.currentUser();
 
+    const user = this.currentUser();
     if (!user) {
       this.bidError.set('You must be logged in to place a bid. Please login with your account.');
       return;
     }
 
-    const bidderName = user.username;
-    
-    // Validate that the bidder matches the authenticated user's manager (always true now)
-
     if (!Number.isInteger(bidAmount) || bidAmount < this.minimumBid(player)) {
       this.bidError.set(`Enter a whole dollar amount of at least $${this.minimumBid(player)}.`);
       return;
     }
-    if (player.bidder === bidderName) {
-      this.bidError.set(`${bidderName} already holds ${player.name}.`);
+    if (player.bidder === user.username) {
+      this.bidError.set(`${user.username} already holds ${player.name}.`);
       return;
     }
 
-    const remaining = this.capFor(bidderName) - this.spentBy(bidderName, player.id);
+    const remaining = this.capFor(user.username) - this.spentBy(user.username, player.id);
     if (bidAmount > remaining) {
-      this.bidError.set(`${bidderName} has $${Math.max(0, remaining)} left. This bid does not fit.`);
+      this.bidError.set(`${user.username} has $${Math.max(0, remaining)} left. This bid does not fit.`);
       return;
     }
 
     this.bidding.set(true);
     this.bidError.set('');
-    this.dataService.placeBid(player.id, bidderName, bidAmount, this.selectedLeague()).subscribe({
-      next: (result) => {
-        this.players.update((list) =>
-          list.map((item) => item.id === result.player.id ? result.player : item)
-        );
+    this.dataService.placeBid(
+      player.id,
+      bidAmount,
+      this.leagueSeason.selectedLeague(),
+      this.leagueSeason.selectedSeason()
+    ).subscribe({
+      next: () => {
         this.bidding.set(false);
         this.cancelBid();
+        this.reloadAll();
       },
       error: (error) => {
         this.bidding.set(false);
         this.bidError.set(error?.error?.error || 'Could not place that bid.');
       }
+    });
+  }
+
+  lockPlayer(player: Player): void {
+    this.actionError.set('');
+    this.dataService.lockPlayer(player.id, this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
+      next: () => this.reloadAll(),
+      error: (error) => this.actionError.set(error?.error?.error || 'Could not lock that player.'),
+    });
+  }
+
+  lockDraft(): void {
+    this.actionError.set('');
+    this.dataService.lockDraft(this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
+      next: () => this.reloadAll(),
+      error: (error) => this.actionError.set(error?.error?.error || 'Could not lock the draft.'),
+    });
+  }
+
+  toggleNominationMode(): void {
+    const enabled = !this.auctionState()?.nomination_enabled;
+    this.dataService.setNominationMode(enabled, this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
+      next: () => this.reloadAll(),
+      error: (error) => this.actionError.set(error?.error?.error || 'Could not update nomination mode.'),
+    });
+  }
+
+  nominate(player: Player): void {
+    this.dataService.nominatePlayer(player.id, this.leagueSeason.selectedLeague(), this.leagueSeason.selectedSeason()).subscribe({
+      next: () => this.reloadAll(),
+      error: (error) => this.actionError.set(error?.error?.error || 'Could not nominate that player.'),
     });
   }
 

@@ -1,0 +1,56 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow: auto;
+  background: #f6f1e6;
+}
+
+.page {
+  padding: 1.5rem;
+}
+
+.eyebrow {
+  margin: 0;
+  font-family: 'Lilita One', cursive;
+  color: #c4553a;
+}
+
+h2, h3 {
+  margin: 0.2rem 0;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.result-card {
+  background: #fffdf8;
+  border: 1px solid #eadfce;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.result-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+ol {
+  margin: 0;
+  padding: 0 1.5rem 1rem 2.2rem;
+}
+
+.error {
+  color: #9b2c2c;
+}

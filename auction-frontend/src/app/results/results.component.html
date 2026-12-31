@@ -1,0 +1,41 @@
+<div class="page">
+  <header>
+    <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
+    <h2>Draft results</h2>
+    <p>Winning bids stay here even after a trade. Open a player to see every bid.</p>
+  </header>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+  @if (loaded() && results().length === 0) {
+    <p>No bids have been recorded for this league and season yet.</p>
+  }
+
+  <div class="results">
+    @for (player of results(); track player.id) {
+      <article class="result-card">
+        <button type="button" class="result-toggle" (click)="toggle(player)">
+          <div>
+            <h3>{{ player.name }}</h3>
+            <p>
+              @if (player.locked) {
+                Won by {{ player.bidder }} for {{ player.winning_amount | currency:'USD':'symbol':'1.0-0' }}
+              } @else {
+                Current high bid: {{ player.bidder || 'none' }} · {{ player.amount | currency:'USD':'symbol':'1.0-0' }}
+              }
+            </p>
+          </div>
+          <span>{{ expandedId() === player.id ? 'Hide bids' : 'Bid history' }}</span>
+        </button>
+        @if (expandedId() === player.id) {
+          <ol>
+            @for (bid of player.history || []; track bid.id) {
+              <li>{{ bid.bidder }} — {{ bid.amount | currency:'USD':'symbol':'1.0-0' }}</li>
+            }
+          </ol>
+        }
+      </article>
+    }
+  </div>
+</div>

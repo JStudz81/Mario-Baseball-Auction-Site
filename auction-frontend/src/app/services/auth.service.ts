@@ -1,8 +1,9 @@
-import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { Injectable, signal } from '@angular/core';
 import { environment } from '../../environments/environment';
 
 const BACKEND_URL = environment.apiUrl;
+const TOKEN_KEY = 'auction_user_token';
+const USER_KEY = 'user';
 
 export interface User {
   id: number;
@@ -10,16 +11,13 @@ export interface User {
   team: string;
   league: string;
   token: string;
+  is_admin?: boolean;
+  manager_id?: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private currentUserSubject = new BehaviorSubject<User | null>(null);
-  public readonly currentUser$ = this.currentUserSubject.asObservable();
-
-  private STORAGE_KEY = 'auction_user_token';
-
-  constructor() {}
+  readonly currentUser = signal<User | null>(this.readStoredUser());
 
   async login(username: string, password: string): Promise<{ success: boolean; user?: User; error?: string }> {
     try {
@@ -28,24 +26,12 @@ export class AuthService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
-
       const data = await response.json();
-      
-      if (response.ok) {
-        const user = data.user as User;
-        this.currentUserSubject.next(user);
-        
-        sessionStorage.setItem('user', JSON.stringify(user));
-        // Store token in sessionStorage for persistence across page reloads
-        sessionStorage.setItem(this.STORAGE_KEY, JSON.stringify({
-          token: data.token,
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-        }));
-        
-        return { success: true, user };
-      } else {
+      if (!response.ok) {
         return { success: false, error: data.error || 'Login failed' };
       }
+      const user = this.persistSession(data.user, data.token);
+      return { success: true, user };
     } catch (error) {
       console.error('Login error:', error);
       return { success: false, error: 'Connection error. Please check if the backend is running.' };
@@ -61,98 +47,65 @@ export class AuthService {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password, team, league }),
       });
-
       const data = await response.json();
-      
-      if (response.ok) {
-        this.currentUserSubject.next(data.user);
-        return { success: true, user: data.user };
-      } else {
+      if (!response.ok) {
         return { success: false, error: data.error || 'Registration failed' };
       }
+      const user = this.persistSession(data.user, data.token);
+      return { success: true, user };
     } catch (error) {
       console.error('Register error:', error);
       return { success: false, error: 'Connection error. Please check if the backend is running.' };
     }
   }
 
-  async loginWithUsername(username: string, password: string): Promise<{
-    success: boolean; user?: User; error?: string
-  }> {
-    try {
-      const response = await fetch(`${BACKEND_URL}/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      });
-
-      const data = await response.json();
-      
-      if (response.ok) {
-        const user = data.user as User;
-        this.currentUserSubject.next(user);
-        
-        sessionStorage.setItem('user', JSON.stringify(user));
-
-        // Store token in sessionStorage for persistence across page reloads
-        sessionStorage.setItem(this.STORAGE_KEY, JSON.stringify({
-          token: data.token,
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-        }));
-        
-        return { success: true, user };
-      } else {
-        return { success: false, error: data.error || 'Login failed' };
-      }
-    } catch (error) {
-      console.error('Login error:', error);
-      return { success: false, error: 'Connection error. Please check if the backend is running.' };
-    }
+  async loginWithUsername(username: string, password: string) {
+    return this.login(username, password);
   }
 
   logout(): void {
-    this.currentUserSubject.next(null);
-    sessionStorage.removeItem(this.STORAGE_KEY);
+    this.currentUser.set(null);
+    sessionStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(USER_KEY);
   }
 
   getCurrentUser(): User | null {
-    const stored = sessionStorage.getItem(this.STORAGE_KEY);
-    const rawUser = sessionStorage.getItem('user');
-    const storedUser = rawUser ? JSON.parse(rawUser) : null;
-    
-    // Get the current user from behavior subject (set during login/register)
-    const currentUser = storedUser;
-    
-    // If we have a user in memory, return it with merged token data
-    if (currentUser) {
-      const tokenData = JSON.parse(stored || '{}');
-      return { ...currentUser, token: tokenData.token };
-    }
-    
-    // No user in memory - check session storage for recovery
-    if (!stored) {
-      return null;
-    }
+    return this.currentUser();
+  }
 
+  isLoggedIn(): boolean {
+    return !!this.currentUser();
+  }
+
+  private persistSession(rawUser: Omit<User, 'token'>, token: string): User {
+    const user: User = { ...rawUser, token };
+    sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+    sessionStorage.setItem(TOKEN_KEY, JSON.stringify({
+      token,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    }));
+    this.currentUser.set(user);
+    return user;
+  }
+
+  private readStoredUser(): User | null {
     try {
-      const tokenData = JSON.parse(stored);
-      
-      // Verify token hasn't expired
-      const expiresAt = new Date(tokenData.expiresAt);
-      if (new Date() > expiresAt) {
-        this.logout();
+      const rawUser = sessionStorage.getItem(USER_KEY);
+      const rawToken = sessionStorage.getItem(TOKEN_KEY);
+      if (!rawUser || !rawToken) {
         return null;
       }
-      
-      // Token exists but user is not in behavior subject (edge case)
-      // This shouldn't happen in normal flow, but handle it gracefully
-      return { id: 0, username: '', team: '', league: '', token: tokenData.token };
+      const tokenData = JSON.parse(rawToken);
+      if (tokenData.expiresAt && new Date(tokenData.expiresAt) < new Date()) {
+        sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(USER_KEY);
+        return null;
+      }
+      const storedUser = JSON.parse(rawUser);
+      return { ...storedUser, token: tokenData.token || storedUser.token };
     } catch (error) {
       console.error('Error parsing session storage:', error);
-      this.logout();
       return null;
     }
   }
 }
-
-

@@ -1,0 +1,96 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow: auto;
+  background: #f6f1e6;
+}
+
+.page {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.eyebrow,
+.label {
+  margin: 0;
+  font-family: 'Lilita One', cursive;
+  color: #c4553a;
+}
+
+h2, h3 {
+  margin: 0.2rem 0;
+}
+
+.lede, .empty, .panel-head p, .card p {
+  color: #5c4e47;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+}
+
+.card, .panel {
+  background: #fffdf8;
+  border: 1px solid #eadfce;
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+}
+
+.card a, .trade-form button {
+  display: inline-flex;
+  margin-top: 0.6rem;
+  color: #c4553a;
+  font-weight: 800;
+}
+
+.trade-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.trade-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-weight: 800;
+  font-size: 0.85rem;
+}
+
+.trade-form select,
+.trade-form input,
+.trade-form button {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #d9cfc3;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.trade-form button {
+  align-self: end;
+  background: #c4553a;
+  color: #fff;
+  border: none;
+  cursor: pointer;
+}
+
+.trade-list {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.error {
+  color: #9b2c2c;
+  background: #fde8e8;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+}
+
+.success {
+  color: #1f7a3a;
+}

@@ -1,101 +1,166 @@
 const express = require('express');
-const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, getBidHistory, getPlayersForLeague, placeValidatedBid, getManagersByLeague, clearBids } = require('./database');
+const {
+  initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
+  getBidHistory, getPlayersForLeague, placeValidatedBid, getManagersByLeague, clearBids, getBudgetRows,
+  getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster, setRosterRole, recordTrade,
+  getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination, getExpiredNominations,
+  resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason, ensureBudgetForManager,
+  DEFAULT_SEASON_ID,
+} = require('./database');
 const cors = require('cors');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const sqlite3 = require('sqlite3').verbose();
 
 const app = express();
 const PORT = 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'auction-secret-2027';
 
 const http = require('http');
-const { Server } = require('socket.io')
-
-// Database is opened in start() before the server accepts requests.
+const { Server } = require('socket.io');
 
 app.use(cors({
-  origin: ['http://localhost:4200', 'http://68.40.73.29:4200']
-}));app.use(express.json());
-app.use(session({ 
-  secret: JWT_SECRET, 
-  resave: false, 
+  origin: ['http://localhost:4200', 'http://127.0.0.1:4200', 'http://68.40.73.29:4200'],
+}));
+app.use(express.json());
+app.use(session({
+  secret: JWT_SECRET,
+  resave: false,
   saveUninitialized: false,
-  cookie: { secure: false } // Set to true in production with HTTPS
+  cookie: { secure: false },
 }));
 
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: ['http://localhost:4200', 'http://68.40.73.29:4200'], // Your Angular dev URL
-    methods: ['GET', 'POST']
-  }
+    origin: ['http://localhost:4200', 'http://127.0.0.1:4200', 'http://68.40.73.29:4200'],
+    methods: ['GET', 'POST'],
+  },
 });
-
-let sharedState = { count: 0 };
 
 io.on('connection', (socket) => {
-  // Send current state immediately when a user connects or refreshes
-  socket.emit('state:sync', sharedState);
-
-  // Listen for button click events from any client
-  socket.on('action:click', (payload) => {
-    // 1. Validate & update server-side truth
-    sharedState = { ...sharedState, ...payload };
-
-    // 2. Broadcast updated state to everyone (including sender)
-    io.emit('state:sync', sharedState);
-  });
+  socket.emit('state:sync', { reason: 'connect' });
 });
 
-const db = new sqlite3.Database('sqlite.db');
+function emitSync(payload) {
+  io.emit('state:sync', payload);
+}
 
-// Promise wrapper around a prepared INSERT that resolves with the new row id.
-function insert(sql, params = []) {
-  return new Promise((resolve, reject) => {
-    db.prepare(sql).run(...params, function (err) {
-      if (err) return reject(err);
-      resolve(this.lastID);
-    });
+function leagueFrom(req) {
+  return (typeof req.query.league === 'string' && req.query.league)
+    || req.body?.league_id
+    || req.body?.league
+    || 'Main';
+}
+
+function seasonFrom(req) {
+  return (typeof req.query.season === 'string' && req.query.season)
+    || req.body?.season_id
+    || req.body?.season
+    || DEFAULT_SEASON_ID;
+}
+
+function publicUser(user, manager) {
+  return {
+    id: user.id,
+    username: user.username,
+    team: user.team,
+    league: user.league_id,
+    is_admin: Boolean(user.is_admin),
+    manager_id: manager?.id || null,
+  };
+}
+
+function signToken(userId) {
+  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: '24h' });
+}
+
+async function authenticate(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : req.body?.token;
+  if (!token) {
+    return res.status(401).json({ error: 'Authentication required. Please login first.' });
+  }
+
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    const user = await getUserById(payload.userId);
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required. Please login first.' });
+    }
+    const manager = await getManagerForUser(user.id);
+    req.user = user;
+    req.manager = manager;
+    req.token = token;
+    next();
+  } catch (error) {
+    return res.status(401).json({ error: 'Authentication required. Please login first.' });
+  }
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user?.is_admin) {
+    return res.status(403).json({ error: 'Admin access required' });
+  }
+  next();
+}
+
+function sendError(res, error, fallback) {
+  const status = error.status || 500;
+  if (status >= 500) {
+    console.error(fallback, error);
+  }
+  res.status(status).json({
+    error: status >= 500 ? fallback : error.message,
   });
 }
 
-// Auth routes
 app.post('/auth/register', async (req, res) => {
   const { username, password, team, league } = req.body;
-  
+
   if (!username || !password || !team || !league) {
     return res.status(400).json({ error: 'All fields are required' });
   }
 
   try {
-    // Check for existing account by username
+    const leagues = await queryDB('SELECT id, label FROM leagues');
+    const matchedLeague = leagues.find((item) => item.id === league || item.label === league);
+    if (!matchedLeague) {
+      return res.status(400).json({ error: 'Unknown league' });
+    }
+
     const rows = await queryDB('SELECT id FROM users WHERE username = ?', [username]);
     if (rows.length > 0) {
       return res.status(409).json({ error: 'Account with this username already exists' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    
-    // Insert new user and capture the generated id
-    const userId = await insert('INSERT INTO users (username, password, team, league_id) VALUES (?, ?, ?, ?)',
-      [username, hashedPassword, team, league]);
+    const existingAdmin = await queryDB('SELECT id FROM users WHERE is_admin = 1 LIMIT 1');
+    const isAdmin = existingAdmin.length === 0 ? 1 : 0;
 
-    // Create the linked manager record with the correct league_id
-    const managerId = `user-${userId}`;
-    await insert('INSERT INTO managers (id, name, team, league_id, user_id) VALUES (?, ?, ?, ?, ?)',
-      [managerId, username, team, league, userId]);
-    
-    // Initialize budget for new manager - use INSERT OR IGNORE to handle unique constraint
-    await insert('INSERT OR IGNORE INTO budget (amount, manager_id) VALUES (?, ?)',
-      [200, managerId]);
-    
-    // Return user data without password for security
-    const userData = await queryDB('SELECT id, username, team, league_id FROM users WHERE id = ?', [userId]);
-    res.status(201).json({ message: 'Registration successful', user: userData[0] });
+    await queryDB(
+      'INSERT INTO users (username, password, team, league_id, is_admin) VALUES (?, ?, ?, ?, ?)',
+      [username, hashedPassword, team, matchedLeague.id, isAdmin]
+    );
+    const created = await queryDB('SELECT id, username, team, league_id, is_admin FROM users WHERE username = ?', [username]);
+    const user = created[0];
+    const managerId = `user-${user.id}`;
+    await queryDB(
+      'INSERT INTO managers (id, name, team, league_id, user_id) VALUES (?, ?, ?, ?, ?)',
+      [managerId, username, team, matchedLeague.id, user.id]
+    );
+    const currentSeason = await getCurrentSeason();
+    await ensureBudgetForManager(managerId, currentSeason?.id || DEFAULT_SEASON_ID);
+
+    const token = signToken(user.id);
+    const manager = await getManagerForUser(user.id);
+    res.status(201).json({
+      message: 'Registration successful',
+      user: publicUser(user, manager),
+      token,
+    });
   } catch (error) {
-    if (error.message.includes('UNIQUE constraint failed')) {
+    if (String(error.message).includes('UNIQUE constraint failed')) {
       return res.status(409).json({ error: 'Account with this username already exists' });
     }
     console.error('Registration error:', error);
@@ -105,38 +170,38 @@ app.post('/auth/register', async (req, res) => {
 
 app.post('/auth/login', async (req, res) => {
   const { username, password } = req.body;
-  
+
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password are required' });
   }
-  
+
   try {
-    // Find user by username
-    const rows = await queryDB('SELECT id, username, team, league_id, password FROM users WHERE username = ?', [username]);
-    
+    const rows = await queryDB(
+      'SELECT id, username, team, league_id, password, is_admin FROM users WHERE username = ?',
+      [username]
+    );
+
     if (rows.length === 0) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    
+
     const user = rows[0];
-    
-    // Verify password
     const isValidPassword = await bcrypt.compare(password, user.password);
-    
     if (!isValidPassword) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    
-    // Create JWT token and session
-    req.session.token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '24h' });
+
+    const token = signToken(user.id);
+    req.session.token = token;
     req.session.username = user.username;
     req.session.team = user.team;
     req.session.league = user.league_id;
-    
+
+    const manager = await getManagerForUser(user.id);
     res.json({
       message: 'Login successful',
-      user: { id: user.id, username: user.username, team: user.team, league: user.league_id },
-      token: req.session.token
+      user: publicUser(user, manager),
+      token,
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -144,36 +209,8 @@ app.post('/auth/login', async (req, res) => {
   }
 });
 
-app.get('/auth/me', async (req, res) => {
-  if (!req.session.token) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
-  
-  // Get manager info from session - the manager name is stored in session
-  const managerName = req.session.team; // team contains the manager name for lookup
-  const league = req.session.league;
-  
-  try {
-    const managers = await getManagersByLeague(league);
-    const manager = managers.find(m => m.name === managerName);
-    
-    if (manager) {
-      res.json({
-        user: {
-          id: manager.id,
-          name: manager.name,
-          team: manager.team,
-          league: manager.league_id
-        }
-      });
-    } else {
-      // Manager not found in database - could be stale session
-      return res.status(401).json({ error: 'Manager not found for this account' });
-    }
-  } catch (err) {
-    console.error('Error fetching manager info:', err);
-    res.status(500).json({ error: 'Server error' });
-  }
+app.get('/auth/me', authenticate, async (req, res) => {
+  res.json({ user: publicUser(req.user, req.manager) });
 });
 
 app.post('/auth/logout', (req, res) => {
@@ -181,11 +218,9 @@ app.post('/auth/logout', (req, res) => {
   res.json({ message: 'Logged out' });
 });
 
-// Protected data routes
 app.get('/players', async (req, res) => {
   try {
-    const league = typeof req.query.league === 'string' && req.query.league ? req.query.league : 'main';
-    const rows = await getPlayersForLeague(league);
+    const rows = await getPlayersForLeague(leagueFrom(req), seasonFrom(req));
     res.json(rows);
   } catch (error) {
     console.error('Players GET error:', error);
@@ -195,7 +230,7 @@ app.get('/players', async (req, res) => {
 
 app.get('/budget', async (req, res) => {
   try {
-    const rows = await queryDB('SELECT * FROM budget');
+    const rows = await getBudgetRows(leagueFrom(req), seasonFrom(req));
     res.json(rows);
   } catch (error) {
     res.status(500).json({ error: 'Database error' });
@@ -211,12 +246,17 @@ app.get('/leagues', async (req, res) => {
   }
 });
 
+app.get('/seasons', async (req, res) => {
+  try {
+    res.json(await getSeasons());
+  } catch (error) {
+    res.status(500).json({ error: 'Database error' });
+  }
+});
+
 app.get('/leagues/:leagueId/managers', async (req, res) => {
   try {
-    const leagueId = req.params.leagueId;
-    console.log(`Fetching managers for leagueId: ${leagueId}`);
-
-    const rows = await getManagersByLeague(leagueId);
+    const rows = await getManagersByLeague(req.params.leagueId);
     res.json(rows);
   } catch (error) {
     console.error('Error fetching managers for leagueId:', error);
@@ -243,11 +283,189 @@ app.get('/patches', async (req, res) => {
   }
 });
 
-// Auction Items CRUD routes
+app.get('/api/auction-state', async (req, res) => {
+  try {
+    res.json(await getAuctionState(leagueFrom(req), seasonFrom(req)));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching auction state');
+  }
+});
+
+app.get('/api/home', async (req, res) => {
+  try {
+    const managerName = typeof req.query.manager === 'string' ? req.query.manager : null;
+    res.json(await getHomeSummary({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      managerName,
+    }));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching home summary');
+  }
+});
+
+app.get('/api/roster', async (req, res) => {
+  try {
+    const result = await getRoster({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      managerId: typeof req.query.manager_id === 'string' ? req.query.manager_id : null,
+      managerName: typeof req.query.manager === 'string' ? req.query.manager : null,
+    });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error, 'Server error fetching roster');
+  }
+});
+
+app.patch('/api/roster/:playerId', authenticate, async (req, res) => {
+  try {
+    const slot = await setRosterRole({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      playerId: req.params.playerId,
+      position: req.body.position,
+      isCaptain: req.body.is_captain,
+      actorManagerId: req.manager?.id,
+      isAdmin: Boolean(req.user.is_admin),
+    });
+    emitSync({ reason: 'roster', leagueId: leagueFrom(req), seasonId: seasonFrom(req), playerId: req.params.playerId });
+    res.json(slot);
+  } catch (error) {
+    sendError(res, error, 'Server error updating roster role');
+  }
+});
+
+app.get('/api/draft-results', async (req, res) => {
+  try {
+    res.json(await getDraftResults(leagueFrom(req), seasonFrom(req)));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching draft results');
+  }
+});
+
+app.get('/api/trades', async (req, res) => {
+  try {
+    res.json(await getTrades(leagueFrom(req), seasonFrom(req)));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching trades');
+  }
+});
+
+app.post('/api/trades', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const { from_manager_id, to_manager_id, player_id, note } = req.body;
+    if (!from_manager_id || !to_manager_id || !player_id) {
+      return res.status(400).json({ error: 'from_manager_id, to_manager_id, and player_id are required' });
+    }
+    const trade = await recordTrade({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      fromManagerId: from_manager_id,
+      toManagerId: to_manager_id,
+      playerId: player_id,
+      note,
+    });
+    emitSync({ reason: 'trade', leagueId: leagueFrom(req), seasonId: seasonFrom(req), playerId: player_id });
+    res.status(201).json(trade);
+  } catch (error) {
+    sendError(res, error, 'Server error recording trade');
+  }
+});
+
+app.post('/api/auction/lock-player', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const playerId = req.body.player_id;
+    if (!playerId) {
+      return res.status(400).json({ error: 'player_id is required' });
+    }
+    const result = await lockPlayer({
+      playerId,
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    });
+    emitSync({ reason: 'lock', leagueId: leagueFrom(req), seasonId: seasonFrom(req), playerId });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error, 'Server error locking player');
+  }
+});
+
+app.post('/api/auction/lock-draft', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const result = await lockDraft({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    });
+    emitSync({ reason: 'lock-draft', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error, 'Server error locking draft');
+  }
+});
+
+app.post('/api/auction/unlock-draft', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const result = await unlockDraft({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    });
+    emitSync({ reason: 'unlock-draft', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error, 'Server error unlocking draft');
+  }
+});
+
+app.post('/api/auction/nomination-mode', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const sessionState = await setNominationMode({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      enabled: Boolean(req.body.enabled),
+    });
+    emitSync({ reason: 'nomination-mode', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(sessionState);
+  } catch (error) {
+    sendError(res, error, 'Server error updating nomination mode');
+  }
+});
+
+app.post('/api/auction/nominate', authenticate, requireAdmin, async (req, res) => {
+  try {
+    if (!req.body.player_id) {
+      return res.status(400).json({ error: 'player_id is required' });
+    }
+    const state = await nominatePlayer({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      playerId: req.body.player_id,
+      seconds: req.body.seconds,
+    });
+    emitSync({ reason: 'nominate', leagueId: leagueFrom(req), seasonId: seasonFrom(req), playerId: req.body.player_id });
+    res.json(state);
+  } catch (error) {
+    sendError(res, error, 'Server error nominating player');
+  }
+});
+
+app.post('/api/auction/clear-nomination', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const state = await clearNomination({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    });
+    emitSync({ reason: 'clear-nomination', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(state);
+  } catch (error) {
+    sendError(res, error, 'Server error clearing nomination');
+  }
+});
+
 app.get('/api/auction-items', async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 100;
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10) || 100;
     const { items, total, page: p, limit: l } = await getAuctionItems(page, limit);
     res.json({ data: items, meta: { total, page: p, limit: l, pages: Math.ceil(total / l) } });
   } catch (error) {
@@ -256,16 +474,14 @@ app.get('/api/auction-items', async (req, res) => {
   }
 });
 
-app.post('/api/auction-items', async (req, res) => {
+app.post('/api/auction-items', authenticate, requireAdmin, async (req, res) => {
   try {
     const { player_id, current_patch_level, description, status } = req.body;
-    
     if (!player_id) {
       return res.status(400).json({ error: 'player_id is required' });
     }
-    
-    const newItem = await createAuctionItem(player_id, current_patch_level, description, status);
-    res.status(201).json(newItem);
+    const item = await createAuctionItem(player_id, current_patch_level, description, status);
+    res.status(201).json(item);
   } catch (error) {
     console.error('Auction items POST error:', error);
     if (error.message.includes('UNIQUE constraint failed')) {
@@ -275,21 +491,17 @@ app.post('/api/auction-items', async (req, res) => {
   }
 });
 
-app.put('/api/auction-items/:id', async (req, res) => {
+app.put('/api/auction-items/:id', authenticate, requireAdmin, async (req, res) => {
   try {
     const id = req.params.id;
     const updates = req.body;
-    
     if (!updates || Object.keys(updates).length === 0) {
       return res.status(400).json({ error: 'At least one field must be provided for update' });
     }
-    
-    // Check if item exists first
-    const existingItem = await getAuctionItemById(id);
-    if (!existingItem) {
+    const existing = await getAuctionItemById(id);
+    if (!existing) {
       return res.status(404).json({ error: 'Auction item not found' });
     }
-    
     const updatedItem = await updateAuctionItem(id, updates);
     res.json(updatedItem);
   } catch (error) {
@@ -298,16 +510,13 @@ app.put('/api/auction-items/:id', async (req, res) => {
   }
 });
 
-app.delete('/api/auction-items/:id', async (req, res) => {
+app.delete('/api/auction-items/:id', authenticate, requireAdmin, async (req, res) => {
   try {
     const id = req.params.id;
-    
-    // Check if item exists first
-    const existingItem = await getAuctionItemById(id);
-    if (!existingItem) {
+    const existing = await getAuctionItemById(id);
+    if (!existing) {
       return res.status(404).json({ error: 'Auction item not found' });
     }
-    
     await deleteAuctionItem(id);
     res.json({ message: 'Auction item deleted successfully', id });
   } catch (error) {
@@ -316,76 +525,47 @@ app.delete('/api/auction-items/:id', async (req, res) => {
   }
 });
 
-// Bids endpoint - requires authentication and validates bidder matches logged-in user
-app.post('/api/bids/place', async (req, res) => {
+app.post('/api/bids/place', authenticate, async (req, res) => {
   try {
-    console.log(req.body)
-    // Check if user is authenticated
-    if (!req.body.token) {
-      return res.status(401).json({ error: 'Authentication required. Please login first.' });
+    if (!req.manager) {
+      return res.status(403).json({ error: 'No manager is linked to this account' });
     }
 
-    // Get the authenticated user's manager info
-    const { getManagersByLeague } = require('./database');
-    const league = req.body.league_id;
-    const managerName = req.body.bidder;
-    
-    let manager;
-    try {
-      const managers = await getManagersByLeague(league);
-      manager = managers.find(m => m.name === managerName);
-      
-      if (!manager) {
-        return res.status(403).json({ error: 'Manager not found for this account' });
-      }
-    } catch (err) {
-      console.error('Error fetching manager info:', err);
-      return res.status(500).json({ error: 'Server error' });
+    const { player_id, amount } = req.body;
+    const league = leagueFrom(req);
+    const season = seasonFrom(req);
+
+    if (!player_id || typeof amount !== 'number') {
+      return res.status(400).json({ error: 'Missing required fields: player_id, amount' });
     }
 
-    const { player_id, bidder, amount, league_id } = req.body;
-
-    if (!player_id || !bidder || typeof amount !== 'number') {
-      return res.status(400).json({ error: 'Missing required fields: player_id, bidder, amount' });
-    }
-
-    // Validate that the bidder matches the authenticated user's manager
-    if (bidder !== manager.name) {
-      return res.status(403).json({
-        error: `Only ${manager.name} can place bids for this account.`,
-        allowedBidder: manager.name
-      });
+    if (req.manager.league_id && req.manager.league_id.toLowerCase() !== String(league).toLowerCase()) {
+      return res.status(403).json({ error: 'You can only bid in your own league' });
     }
 
     const result = await placeValidatedBid({
       playerId: player_id,
-      bidder,
+      bidder: req.manager.name,
       amount,
-      leagueId: league_id || 'main',
+      leagueId: league,
+      seasonId: season,
     });
 
-    io.emit('state:sync', { reason: 'bid', leagueId: league_id || 'main', playerId: player_id });
+    emitSync({ reason: 'bid', leagueId: league, seasonId: season, playerId: player_id });
 
     res.status(201).json({
       message: 'Bid placed successfully',
       ...result,
     });
   } catch (error) {
-    const status = error.status || 500;
-    if (status >= 500) {
-      console.error('Bids POST error:', error);
-    }
-    res.status(status).json({
-      error: status >= 500 ? 'Server error placing bid' : error.message,
-    });
+    sendError(res, error, 'Server error placing bid');
   }
 });
 
 app.get('/api/bids/history', async (req, res) => {
   try {
-    const player_id = req.query.player_id;
-    const bids = await getBidHistory(player_id);
-    
+    const player_id = req.query.player_id || null;
+    const bids = await getBidHistory(player_id, leagueFrom(req), seasonFrom(req));
     res.json({ data: bids });
   } catch (error) {
     console.error('Bids GET error:', error);
@@ -393,18 +573,37 @@ app.get('/api/bids/history', async (req, res) => {
   }
 });
 
-app.post('/api/reset-bids', async (req, res) => {
+app.post('/api/reset-bids', authenticate, requireAdmin, async (req, res) => {
   try {
-    const result = await clearBids();
+    const result = await clearBids(leagueFrom(req), seasonFrom(req));
+    emitSync({ reason: 'reset', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
     res.status(200).json(result);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to reset bids:' + error });
+    sendError(res, error, 'Failed to reset bids');
   }
 });
+
+async function tickNominations() {
+  try {
+    const expired = await getExpiredNominations();
+    for (const sessionState of expired) {
+      const result = await resolveExpiredNomination(sessionState);
+      emitSync({
+        reason: result.locked ? 'auto-lock' : 'nomination-expired',
+        leagueId: sessionState.league_id,
+        seasonId: sessionState.season_id,
+        playerId: result.playerId,
+      });
+    }
+  } catch (error) {
+    console.error('Nomination timer error:', error);
+  }
+}
 
 function start() {
   return initDB()
     .then(() => {
+      setInterval(tickNominations, 500);
       server.listen(PORT, () => {
         console.log(`Server running at http://localhost:${PORT}`);
       });

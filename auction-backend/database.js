@@ -1,7 +1,10 @@
 // database.js
 const sqlite3 = require('sqlite3').verbose();
-const { PLAYERS: players, BUDGET: budget, PATCHES: patches, LEAGUES: leagues  } = require('./data.js');
+const { PLAYERS: players, BUDGET: budget, PATCHES: patches, LEAGUES: leagues } = require('./data.js');
 
+const DEFAULT_SEASON_ID = '2027';
+const NOMINATION_SECONDS = 30;
+const NOMINATION_EXTENSION_SECONDS = 15;
 
 let db;
 
@@ -46,6 +49,14 @@ async function ensureColumn(table, column, definition) {
   }
 }
 
+function normalizeLeagueId(leagueId) {
+  return leagueId || 'Main';
+}
+
+function normalizeSeasonId(seasonId) {
+  return seasonId || DEFAULT_SEASON_ID;
+}
+
 async function initDB() {
   db = new sqlite3.Database('sqlite.db');
 
@@ -54,9 +65,10 @@ async function initDB() {
     username TEXT UNIQUE NOT NULL,
     password TEXT NOT NULL,
     team TEXT NOT NULL,
-    league_id TEXT NOT NULL DEFAULT 'main',
+    league_id TEXT NOT NULL DEFAULT 'Main',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
+  await ensureColumn('users', 'is_admin', 'INTEGER NOT NULL DEFAULT 0');
 
   await run(`CREATE TABLE IF NOT EXISTS auction_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,27 +86,95 @@ async function initDB() {
     amount REAL NOT NULL,
     timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
-  await ensureColumn('bids', 'league_id', "TEXT NOT NULL DEFAULT 'main'");
+  await ensureColumn('bids', 'league_id', "TEXT NOT NULL DEFAULT 'Main'");
+  await ensureColumn('bids', 'season_id', `TEXT NOT NULL DEFAULT '${DEFAULT_SEASON_ID}'`);
 
   await run('CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, code TEXT, name TEXT, image TEXT)');
   await run('CREATE TABLE IF NOT EXISTS patches (player_id TEXT, patch_description TEXT)');
   await run('CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, label TEXT)');
+  await run('CREATE TABLE IF NOT EXISTS seasons (id TEXT PRIMARY KEY, label TEXT NOT NULL, is_current INTEGER NOT NULL DEFAULT 0)');
   await run('CREATE TABLE IF NOT EXISTS managers (id TEXT PRIMARY KEY, name TEXT, team TEXT, color TEXT, league_id TEXT)');
   await ensureColumn('managers', 'user_id', 'INTEGER REFERENCES users(id)');
   await run('CREATE TABLE IF NOT EXISTS budget (amount REAL, manager_id TEXT)');
+  await ensureColumn('budget', 'season_id', `TEXT NOT NULL DEFAULT '${DEFAULT_SEASON_ID}'`);
 
-  // Earlier boots inserted budget and patch rows on every start because those
-  // tables had no unique key, so ON CONFLICT never fired.
-  await run(`DELETE FROM budget WHERE rowid NOT IN (
-    SELECT MIN(rowid) FROM budget GROUP BY manager_id
+  await run(`CREATE TABLE IF NOT EXISTS auction_sessions (
+    season_id TEXT NOT NULL,
+    league_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    nomination_enabled INTEGER NOT NULL DEFAULT 0,
+    nominated_player_id TEXT,
+    nomination_ends_at INTEGER,
+    PRIMARY KEY (season_id, league_id)
   )`);
-  await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_manager ON budget(manager_id)');
 
-  // Initialize budgets for all managers that don't have one yet
-  const existingManagers = await all('SELECT id FROM managers WHERE id NOT IN (SELECT manager_id FROM budget)');
+  await run(`CREATE TABLE IF NOT EXISTS roster_slots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    season_id TEXT NOT NULL,
+    league_id TEXT NOT NULL,
+    manager_id TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    winning_amount REAL NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'draft',
+    draft_manager_id TEXT,
+    position TEXT,
+    is_captain INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (season_id, league_id, player_id)
+  )`);
+
+  await ensureColumn('roster_slots', 'draft_manager_id', 'TEXT');
+  await run(`
+    UPDATE roster_slots
+    SET draft_manager_id = COALESCE(
+      (
+        SELECT m.id
+        FROM bids b
+        JOIN managers m ON m.name = b.bidder AND lower(m.league_id) = lower(roster_slots.league_id)
+        WHERE b.player_id = roster_slots.player_id
+          AND b.league_id = roster_slots.league_id
+          AND b.season_id = roster_slots.season_id
+        ORDER BY b.id DESC
+        LIMIT 1
+      ),
+      manager_id
+    )
+    WHERE draft_manager_id IS NULL OR draft_manager_id = '' OR source = 'trade'
+  `);
+
+  await run(`CREATE TABLE IF NOT EXISTS trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    season_id TEXT NOT NULL,
+    league_id TEXT NOT NULL,
+    from_manager_id TEXT NOT NULL,
+    to_manager_id TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    note TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`);
+
+  await run(`INSERT INTO seasons (id, label, is_current) VALUES (?, ?, 1)
+    ON CONFLICT(id) DO NOTHING`, [DEFAULT_SEASON_ID, DEFAULT_SEASON_ID]);
+
+  await run(`DELETE FROM budget WHERE rowid NOT IN (
+    SELECT MIN(rowid) FROM budget GROUP BY manager_id, season_id
+  )`);
+  await run('DROP INDEX IF EXISTS idx_budget_manager');
+  await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_manager_season ON budget(manager_id, season_id)');
+
+  const existingManagers = await all(`
+    SELECT m.id FROM managers m
+    WHERE NOT EXISTS (
+      SELECT 1 FROM budget b WHERE b.manager_id = m.id AND b.season_id = ?
+    )
+  `, [DEFAULT_SEASON_ID]);
   for (const manager of existingManagers) {
-    await run('INSERT OR IGNORE INTO budget (amount, manager_id) VALUES (?, ?)', [200, manager.id]);
+    await run('INSERT OR IGNORE INTO budget (amount, manager_id, season_id) VALUES (?, ?, ?)', [
+      budget,
+      manager.id,
+      DEFAULT_SEASON_ID,
+    ]);
   }
+
   await run(`DELETE FROM patches WHERE rowid NOT IN (
     SELECT MIN(rowid) FROM patches GROUP BY player_id
   )`);
@@ -125,36 +205,66 @@ async function initDB() {
         [manager.id, manager.name, manager.team, manager.color, league.id]
       );
       await run(
-        'INSERT INTO budget (amount, manager_id) VALUES (?, ?) ON CONFLICT(manager_id) DO NOTHING',
-        [budget, manager.id]
+        'INSERT INTO budget (amount, manager_id, season_id) VALUES (?, ?, ?) ON CONFLICT(manager_id, season_id) DO NOTHING',
+        [budget, manager.id, DEFAULT_SEASON_ID]
       );
     }
   }
 
-  // Link any registered users that don't have a manager row yet (accounts
-  // created before the link existed, or a registration that crashed between
-  // inserting the user and the manager). Registered-user managers get an
-  // id of 'user-<users.id>', which cannot collide with the seeded ids.
   await run(`
     INSERT INTO managers (id, name, team, league_id, user_id)
     SELECT 'user-' || u.id, u.username, u.team, u.league_id, u.id
     FROM users u
     WHERE NOT EXISTS (SELECT 1 FROM managers m WHERE m.user_id = u.id)
   `);
-  // Enforce at most one manager per linked user; seeded managers keep user_id NULL.
   await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_managers_user ON managers(user_id)');
+
+  const admin = await get('SELECT id FROM users WHERE is_admin = 1 LIMIT 1');
+  if (!admin) {
+    const firstUser = await get('SELECT id FROM users ORDER BY id ASC LIMIT 1');
+    if (firstUser) {
+      await run('UPDATE users SET is_admin = 1 WHERE id = ?', [firstUser.id]);
+    }
+  }
+
+  const allLeagues = await all('SELECT id FROM leagues');
+  const allSeasons = await all('SELECT id FROM seasons');
+  for (const season of allSeasons) {
+    for (const league of allLeagues) {
+      await ensureAuctionSession(season.id, league.id);
+    }
+  }
 }
 
 async function queryDB(sql, params) {
   return all(sql, params);
 }
 
-// CRUD operations for auction_items
+async function ensureAuctionSession(seasonId, leagueId) {
+  await run(
+    `INSERT INTO auction_sessions (season_id, league_id, status, nomination_enabled)
+     VALUES (?, ?, 'open', 0)
+     ON CONFLICT(season_id, league_id) DO NOTHING`,
+    [normalizeSeasonId(seasonId), normalizeLeagueId(leagueId)]
+  );
+}
+
+async function getAuctionSession(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  await ensureAuctionSession(season, league);
+  return get(
+    'SELECT * FROM auction_sessions WHERE season_id = ? AND league_id = ?',
+    [season, league]
+  );
+}
+
 async function createAuctionItem(player_id, current_patch_level = 0, description = '', status = 'available') {
   return new Promise((resolve, reject) => {
-    db.run('INSERT INTO auction_items (player_id, current_patch_level, description, status) VALUES (?, ?, ?, ?)',
+    db.run(
+      'INSERT INTO auction_items (player_id, current_patch_level, description, status) VALUES (?, ?, ?, ?)',
       [player_id, current_patch_level, description, status],
-      function(err) {
+      function (err) {
         if (err) return reject(err);
         resolve({ id: this.lastID, player_id, current_patch_level, description, status });
       }
@@ -180,9 +290,9 @@ async function updateAuctionItem(id, updates) {
   }
 
   return new Promise((resolve, reject) => {
-    db.run(`UPDATE auction_items SET ${fields.join(', ')} WHERE id = ?`, 
+    db.run(`UPDATE auction_items SET ${fields.join(', ')} WHERE id = ?`,
       [...values, id],
-      function(err) {
+      function (err) {
         if (err) return reject(err);
         resolve(this.changes > 0 ? updates : null);
       }
@@ -192,23 +302,20 @@ async function updateAuctionItem(id, updates) {
 
 async function deleteAuctionItem(id) {
   return new Promise((resolve, reject) => {
-    db.run('DELETE FROM auction_items WHERE id = ?', [id], function(err) {
+    db.run('DELETE FROM auction_items WHERE id = ?', [id], function (err) {
       if (err) return reject(err);
       resolve(this.changes > 0 ? { id } : null);
     });
   });
 }
 
-// Get all auction items with pagination support
 async function getAuctionItems(page = 1, limit = 100) {
   const offset = (page - 1) * limit;
   return new Promise((resolve, reject) => {
-    db.all('SELECT * FROM auction_items ORDER BY created_at DESC LIMIT ? OFFSET ?', 
-      [limit, offset], 
+    db.all('SELECT * FROM auction_items ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      [limit, offset],
       (err, rows) => {
         if (err) return reject(err);
-        
-        // Get total count for pagination metadata
         db.get('SELECT COUNT(*) as total FROM auction_items', [], (err, count) => {
           if (err) return reject(err);
           resolve({ items: rows, total: count.total, page, limit });
@@ -227,43 +334,86 @@ async function getAuctionItemById(id) {
   });
 }
 
-async function createBid(player_id, bidder, amount, league_id = 'main') {
+async function createBid(player_id, bidder, amount, league_id = 'Main', season_id = DEFAULT_SEASON_ID) {
   const result = await run(
-    'INSERT INTO bids (player_id, bidder, amount, league_id) VALUES (?, ?, ?, ?)',
-    [player_id, bidder, amount, league_id]
+    'INSERT INTO bids (player_id, bidder, amount, league_id, season_id) VALUES (?, ?, ?, ?, ?)',
+    [player_id, bidder, amount, league_id, season_id]
   );
-  return { id: result.lastID, player_id, bidder, amount, league_id };
+  return { id: result.lastID, player_id, bidder, amount, league_id, season_id };
 }
 
-async function getBidHistory(player_id = null) {
-  const sql = player_id
-    ? 'SELECT * FROM bids WHERE player_id = ? ORDER BY id DESC'
-    : 'SELECT * FROM bids ORDER BY id DESC';
-  return all(sql, player_id ? [player_id] : []);
+async function getBidHistory(player_id = null, league_id = null, season_id = null) {
+  const clauses = [];
+  const params = [];
+  if (player_id) {
+    clauses.push('player_id = ?');
+    params.push(player_id);
+  }
+  if (league_id) {
+    clauses.push('league_id = ?');
+    params.push(normalizeLeagueId(league_id));
+  }
+  if (season_id) {
+    clauses.push('season_id = ?');
+    params.push(normalizeSeasonId(season_id));
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  return all(`SELECT * FROM bids ${where} ORDER BY id DESC`, params);
 }
 
-async function getLatestBid(player_id, league_id = 'main') {
+async function getLatestBid(player_id, league_id = 'Main', season_id = DEFAULT_SEASON_ID) {
   return get(
-    'SELECT * FROM bids WHERE player_id = ? AND league_id = ? ORDER BY id DESC LIMIT 1',
-    [player_id, league_id]
+    'SELECT * FROM bids WHERE player_id = ? AND league_id = ? AND season_id = ? ORDER BY id DESC LIMIT 1',
+    [player_id, normalizeLeagueId(league_id), normalizeSeasonId(season_id)]
   );
 }
 
-async function getPlayersForLeague(league_id = 'main') {
-  return all(
+function mapPlayerRow(row) {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    image: row.image,
+    bidder: row.bidder || null,
+    amount: Number(row.amount) || 0,
+    locked: Boolean(row.locked),
+    owner: row.owner || null,
+    owner_id: row.owner_id || null,
+    winning_amount: row.winning_amount == null ? null : Number(row.winning_amount),
+    position: row.position || null,
+    is_captain: Boolean(row.is_captain),
+    source: row.source || null,
+  };
+}
+
+async function getPlayersForLeague(league_id = 'Main', season_id = DEFAULT_SEASON_ID) {
+  const league = normalizeLeagueId(league_id);
+  const season = normalizeSeasonId(season_id);
+  const rows = await all(
     `SELECT p.id, p.code, p.name, p.image,
             b.bidder AS bidder,
-            COALESCE(b.amount, 0) AS amount
+            COALESCE(b.amount, 0) AS amount,
+            CASE WHEN r.player_id IS NOT NULL THEN 1 ELSE 0 END AS locked,
+            m.name AS owner,
+            r.manager_id AS owner_id,
+            r.winning_amount AS winning_amount,
+            r.position AS position,
+            r.is_captain AS is_captain,
+            r.source AS source
      FROM players p
      LEFT JOIN bids b ON b.id = (
        SELECT id FROM bids
-       WHERE player_id = p.id AND league_id = ?
+       WHERE player_id = p.id AND league_id = ? AND season_id = ?
        ORDER BY id DESC
        LIMIT 1
      )
+     LEFT JOIN roster_slots r
+       ON r.player_id = p.id AND r.league_id = ? AND r.season_id = ?
+     LEFT JOIN managers m ON m.id = r.manager_id
      ORDER BY p.name`,
-    [league_id]
+    [league, season, league, season]
   );
+  return rows.map(mapPlayerRow);
 }
 
 async function withTransaction(work) {
@@ -278,25 +428,84 @@ async function withTransaction(work) {
   }
 }
 
-async function placeValidatedBid({ playerId, bidder, amount, leagueId = 'main' }) {
-  return withTransaction(() => placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId }));
+async function getManagerSpent(managerName, leagueId, seasonId, exceptPlayerId = null) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const locked = await get(
+    `SELECT COALESCE(SUM(r.winning_amount), 0) AS spent
+     FROM roster_slots r
+     JOIN managers m ON m.id = COALESCE(r.draft_manager_id, r.manager_id)
+     WHERE r.league_id = ? AND r.season_id = ? AND m.name = ?
+       AND (? IS NULL OR r.player_id != ?)`,
+    [league, season, managerName, exceptPlayerId, exceptPlayerId]
+  );
+  const live = await get(
+    `SELECT COALESCE(SUM(b.amount), 0) AS spent
+     FROM bids b
+     WHERE b.league_id = ?
+       AND b.season_id = ?
+       AND b.bidder = ?
+       AND (? IS NULL OR b.player_id != ?)
+       AND b.id = (
+         SELECT MAX(id) FROM bids
+         WHERE league_id = b.league_id AND season_id = b.season_id AND player_id = b.player_id
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM roster_slots r
+         WHERE r.league_id = b.league_id AND r.season_id = b.season_id AND r.player_id = b.player_id
+       )`,
+    [league, season, managerName, exceptPlayerId, exceptPlayerId]
+  );
+  return (Number(locked?.spent) || 0) + (Number(live?.spent) || 0);
 }
 
-async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 'main' }) {
+async function placeValidatedBid({ playerId, bidder, amount, leagueId = 'Main', seasonId = DEFAULT_SEASON_ID }) {
+  return withTransaction(() => placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId, seasonId }));
+}
+
+async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 'Main', seasonId = DEFAULT_SEASON_ID }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const session = await getAuctionSession(league, season);
+
+  if (session.status === 'locked') {
+    throw new BidError('This draft is locked', 400);
+  }
+
   const player = await get('SELECT * FROM players WHERE id = ?', [playerId]);
   if (!player) {
     throw new BidError('Player not found', 404);
   }
 
+  const locked = await get(
+    'SELECT player_id FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
+    [playerId, league, season]
+  );
+  if (locked) {
+    throw new BidError(`${player.name} is locked`, 400);
+  }
+
+  if (session.nomination_enabled) {
+    if (!session.nominated_player_id) {
+      throw new BidError('No player is currently on the block', 400);
+    }
+    if (session.nominated_player_id !== playerId) {
+      throw new BidError('Only the nominated player can be bid on', 400);
+    }
+    if (session.nomination_ends_at && Date.now() >= Number(session.nomination_ends_at)) {
+      throw new BidError('Bidding for this player has ended', 400);
+    }
+  }
+
   const manager = await get(
-    'SELECT * FROM managers WHERE name = ? AND league_id = ?',
-    [bidder, leagueId]
+    'SELECT * FROM managers WHERE name = ? AND lower(league_id) = lower(?)',
+    [bidder, league]
   );
   if (!manager) {
     throw new BidError('That manager is not in this league', 400);
   }
 
-  const current = await getLatestBid(playerId, leagueId);
+  const current = await getLatestBid(playerId, league, season);
   const currentAmount = current ? Number(current.amount) : 0;
   const currentBidder = current ? current.bidder : null;
 
@@ -308,27 +517,29 @@ async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 
     throw new BidError(`Bid must be a whole dollar amount of at least $${minimum}`, 400);
   }
 
-  const budgetRow = await get('SELECT amount FROM budget WHERE manager_id = ?', [manager.id]);
-  const cap = Number(budgetRow?.amount) || 0;
-  const spentRow = await get(
-    `SELECT COALESCE(SUM(b.amount), 0) AS spent
-     FROM bids b
-     WHERE b.league_id = ?
-       AND b.bidder = ?
-       AND b.player_id != ?
-       AND b.id = (
-         SELECT MAX(id) FROM bids
-         WHERE league_id = b.league_id AND player_id = b.player_id
-       )`,
-    [leagueId, bidder, playerId]
+  const budgetRow = await get(
+    'SELECT amount FROM budget WHERE manager_id = ? AND season_id = ?',
+    [manager.id, season]
   );
-  const spent = Number(spentRow?.spent) || 0;
+  const cap = Number(budgetRow?.amount) || 0;
+  const spent = await getManagerSpent(bidder, league, season, playerId);
   if (spent + amount > cap) {
     const remaining = Math.max(0, cap - spent);
     throw new BidError(`${bidder} has $${remaining} left. This bid does not fit.`, 400);
   }
 
-  const bid = await createBid(playerId, bidder, amount, leagueId);
+  const bid = await createBid(playerId, bidder, amount, league, season);
+
+  if (session.nomination_enabled && session.nominated_player_id === playerId) {
+    const nextEndsAt = Date.now() + NOMINATION_EXTENSION_SECONDS * 1000;
+    await run(
+      `UPDATE auction_sessions
+       SET nomination_ends_at = ?
+       WHERE season_id = ? AND league_id = ?`,
+      [nextEndsAt, season, league]
+    );
+  }
+
   return {
     bid,
     player: {
@@ -338,26 +549,479 @@ async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 
       image: player.image,
       bidder,
       amount,
+      locked: false,
     },
     remaining: cap - spent - amount,
     budget: cap,
   };
 }
 
-async function getManagersByLeague(league_id = 'main') {
+async function getManagersByLeague(league_id = 'Main') {
   return all(
     `SELECT id, name, team, color, league_id
      FROM managers
      WHERE lower(league_id) = lower(?)
      ORDER BY name`,
-    [league_id]
+    [normalizeLeagueId(league_id)]
   );
 }
 
-async function clearBids() {
-  await run('DELETE FROM bids');
-  return { message: 'All bids have been cleared from the database' };
+async function getBudgetRows(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  return all(
+    `SELECT b.amount, b.manager_id, b.season_id, m.name AS manager_name, m.team AS team_name, m.league_id
+     FROM budget b
+     JOIN managers m ON m.id = b.manager_id
+     WHERE lower(m.league_id) = lower(?) AND b.season_id = ?`,
+    [league, season]
+  );
 }
 
-module.exports = { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
-                   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague, clearBids };
+async function getUserById(userId) {
+  return get(
+    'SELECT id, username, team, league_id, is_admin FROM users WHERE id = ?',
+    [userId]
+  );
+}
+
+async function getManagerForUser(userId) {
+  return get('SELECT * FROM managers WHERE user_id = ?', [userId]);
+}
+
+async function lockPlayer({ playerId, leagueId, seasonId }) {
+  return withTransaction(async () => {
+    const league = normalizeLeagueId(leagueId);
+    const season = normalizeSeasonId(seasonId);
+    const player = await get('SELECT * FROM players WHERE id = ?', [playerId]);
+    if (!player) {
+      throw new BidError('Player not found', 404);
+    }
+
+    const existing = await get(
+      'SELECT * FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
+      [playerId, league, season]
+    );
+    if (existing) {
+      return { alreadyLocked: true, slot: existing };
+    }
+
+    const current = await getLatestBid(playerId, league, season);
+    if (!current) {
+      throw new BidError(`${player.name} has no winning bid to lock`, 400);
+    }
+
+    const manager = await get(
+      'SELECT * FROM managers WHERE name = ? AND lower(league_id) = lower(?)',
+      [current.bidder, league]
+    );
+    if (!manager) {
+      throw new BidError('Winning manager was not found', 400);
+    }
+
+    await run(
+      `INSERT INTO roster_slots (season_id, league_id, manager_id, draft_manager_id, player_id, winning_amount, source)
+       VALUES (?, ?, ?, ?, ?, ?, 'draft')`,
+      [season, league, manager.id, manager.id, playerId, Number(current.amount)]
+    );
+
+    const session = await getAuctionSession(league, season);
+    if (session.nominated_player_id === playerId) {
+      await run(
+        `UPDATE auction_sessions
+         SET nominated_player_id = NULL, nomination_ends_at = NULL
+         WHERE season_id = ? AND league_id = ?`,
+        [season, league]
+      );
+    }
+
+    return {
+      alreadyLocked: false,
+      slot: {
+        player_id: playerId,
+        manager_id: manager.id,
+        manager_name: manager.name,
+        winning_amount: Number(current.amount),
+      },
+    };
+  });
+}
+
+async function lockDraft({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const playersForLeague = await getPlayersForLeague(league, season);
+  const locked = [];
+  for (const player of playersForLeague) {
+    if (!player.locked && player.bidder) {
+      const result = await lockPlayer({ playerId: player.id, leagueId: league, seasonId: season });
+      locked.push(result.slot);
+    }
+  }
+  await run(
+    `UPDATE auction_sessions
+     SET status = 'locked', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL
+     WHERE season_id = ? AND league_id = ?`,
+    [season, league]
+  );
+  return { lockedCount: locked.length, locked };
+}
+
+async function unlockDraft({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  await run(
+    `UPDATE auction_sessions SET status = 'open' WHERE season_id = ? AND league_id = ?`,
+    [season, league]
+  );
+  return getAuctionSession(league, season);
+}
+
+async function getRoster({ leagueId, seasonId, managerId = null, managerName = null }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const playersForLeague = await getPlayersForLeague(league, season);
+  let manager = null;
+  if (managerId) {
+    manager = await get('SELECT * FROM managers WHERE id = ?', [managerId]);
+  } else if (managerName) {
+    manager = await get(
+      'SELECT * FROM managers WHERE name = ? AND lower(league_id) = lower(?)',
+      [managerName, league]
+    );
+  }
+
+  const roster = playersForLeague.filter((player) => {
+    if (player.locked) {
+      if (!manager) return true;
+      return player.owner_id === manager.id || player.owner === manager.name;
+    }
+    if (!player.bidder) return false;
+    if (!manager) return true;
+    return player.bidder === manager.name;
+  }).map((player) => ({
+    ...player,
+    amount: player.locked ? Number(player.winning_amount) || 0 : player.amount,
+    holder: player.locked ? player.owner : player.bidder,
+  }));
+
+  return { manager, players: roster };
+}
+
+async function setRosterRole({ leagueId, seasonId, playerId, position, isCaptain, actorManagerId, isAdmin }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const slot = await get(
+    'SELECT * FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
+    [playerId, league, season]
+  );
+  if (!slot) {
+    throw new BidError('That player is not on a locked roster yet', 400);
+  }
+  if (!isAdmin && slot.manager_id !== actorManagerId) {
+    throw new BidError('You can only edit your own roster roles', 403);
+  }
+
+  await withTransaction(async () => {
+    if (isCaptain) {
+      await run(
+        `UPDATE roster_slots SET is_captain = 0
+         WHERE league_id = ? AND season_id = ? AND manager_id = ?`,
+        [league, season, slot.manager_id]
+      );
+    }
+    await run(
+      `UPDATE roster_slots
+       SET position = COALESCE(?, position),
+           is_captain = COALESCE(?, is_captain)
+       WHERE id = ?`,
+      [
+        position === undefined ? null : position,
+        isCaptain === undefined ? null : (isCaptain ? 1 : 0),
+        slot.id,
+      ]
+    );
+  });
+
+  return get(
+    `SELECT r.*, m.name AS owner, p.name AS player_name
+     FROM roster_slots r
+     JOIN managers m ON m.id = r.manager_id
+     JOIN players p ON p.id = r.player_id
+     WHERE r.id = ?`,
+    [slot.id]
+  );
+}
+
+async function recordTrade({ leagueId, seasonId, fromManagerId, toManagerId, playerId, note }) {
+  return withTransaction(async () => {
+    const league = normalizeLeagueId(leagueId);
+    const season = normalizeSeasonId(seasonId);
+    if (fromManagerId === toManagerId) {
+      throw new BidError('Choose two different teams', 400);
+    }
+
+    const slot = await get(
+      'SELECT * FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
+      [playerId, league, season]
+    );
+    if (!slot) {
+      throw new BidError('That player is not on a locked roster', 400);
+    }
+    if (slot.manager_id !== fromManagerId) {
+      throw new BidError('That player is not on the selected team', 400);
+    }
+
+    const toManager = await get(
+      'SELECT * FROM managers WHERE id = ? AND lower(league_id) = lower(?)',
+      [toManagerId, league]
+    );
+    if (!toManager) {
+      throw new BidError('Receiving manager is not in this league', 400);
+    }
+
+    await run(
+      `UPDATE roster_slots
+       SET manager_id = ?, source = 'trade', is_captain = 0
+       WHERE id = ?`,
+      [toManagerId, slot.id]
+    );
+    const result = await run(
+      `INSERT INTO trades (season_id, league_id, from_manager_id, to_manager_id, player_id, note)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [season, league, fromManagerId, toManagerId, playerId, note || null]
+    );
+    return { id: result.lastID, player_id: playerId, from_manager_id: fromManagerId, to_manager_id: toManagerId };
+  });
+}
+
+async function getTrades(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  return all(
+    `SELECT t.*,
+            p.name AS player_name,
+            p.image AS player_image,
+            fm.name AS from_manager_name,
+            fm.team AS from_team,
+            tm.name AS to_manager_name,
+            tm.team AS to_team
+     FROM trades t
+     JOIN players p ON p.id = t.player_id
+     JOIN managers fm ON fm.id = t.from_manager_id
+     JOIN managers tm ON tm.id = t.to_manager_id
+     WHERE t.league_id = ? AND t.season_id = ?
+     ORDER BY t.id DESC`,
+    [league, season]
+  );
+}
+
+async function getDraftResults(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const playersForLeague = await getPlayersForLeague(league, season);
+  const results = [];
+  for (const player of playersForLeague) {
+    const history = await getBidHistory(player.id, league, season);
+    if (!player.locked && history.length === 0) {
+      continue;
+    }
+    results.push({
+      ...player,
+      history,
+    });
+  }
+  return results.sort((a, b) => Number(b.locked) - Number(a.locked) || (b.winning_amount || b.amount) - (a.winning_amount || a.amount));
+}
+
+async function setNominationMode({ leagueId, seasonId, enabled }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const session = await getAuctionSession(league, season);
+  if (session.status === 'locked') {
+    throw new BidError('This draft is locked', 400);
+  }
+  await run(
+    `UPDATE auction_sessions
+     SET nomination_enabled = ?,
+         nominated_player_id = CASE WHEN ? = 1 THEN nominated_player_id ELSE NULL END,
+         nomination_ends_at = CASE WHEN ? = 1 THEN nomination_ends_at ELSE NULL END
+     WHERE season_id = ? AND league_id = ?`,
+    [enabled ? 1 : 0, enabled ? 1 : 0, enabled ? 1 : 0, season, league]
+  );
+  return getAuctionSession(league, season);
+}
+
+async function nominatePlayer({ leagueId, seasonId, playerId, seconds = NOMINATION_SECONDS }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const session = await getAuctionSession(league, season);
+  if (session.status === 'locked') {
+    throw new BidError('This draft is locked', 400);
+  }
+  if (session.nominated_player_id) {
+    throw new BidError('A player is already on the block', 400);
+  }
+  const player = await get('SELECT * FROM players WHERE id = ?', [playerId]);
+  if (!player) {
+    throw new BidError('Player not found', 404);
+  }
+  const locked = await get(
+    'SELECT player_id FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
+    [playerId, league, season]
+  );
+  if (locked) {
+    throw new BidError(`${player.name} is already locked`, 400);
+  }
+
+  const duration = Number(seconds) > 0 ? Number(seconds) : NOMINATION_SECONDS;
+  await run(
+    `UPDATE auction_sessions
+     SET nomination_enabled = 1,
+         nominated_player_id = ?,
+         nomination_ends_at = ?
+     WHERE season_id = ? AND league_id = ?`,
+    [playerId, Date.now() + duration * 1000, season, league]
+  );
+  return getAuctionState(league, season);
+}
+
+async function clearNomination({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  await run(
+    `UPDATE auction_sessions
+     SET nominated_player_id = NULL, nomination_ends_at = NULL
+     WHERE season_id = ? AND league_id = ?`,
+    [season, league]
+  );
+  return getAuctionState(league, season);
+}
+
+async function getExpiredNominations() {
+  return all(
+    `SELECT * FROM auction_sessions
+     WHERE nominated_player_id IS NOT NULL
+       AND nomination_ends_at IS NOT NULL
+       AND nomination_ends_at <= ?`,
+    [Date.now()]
+  );
+}
+
+async function resolveExpiredNomination(session) {
+  const league = session.league_id;
+  const season = session.season_id;
+  const playerId = session.nominated_player_id;
+  const current = await getLatestBid(playerId, league, season);
+  if (current) {
+    await lockPlayer({ playerId, leagueId: league, seasonId: season });
+    return { locked: true, playerId };
+  }
+  await clearNomination({ leagueId: league, seasonId: season });
+  return { locked: false, playerId };
+}
+
+async function getAuctionState(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const session = await getAuctionSession(league, season);
+  const playersForLeague = await getPlayersForLeague(league, season);
+  const nominated = session.nominated_player_id
+    ? playersForLeague.find((player) => String(player.id) === String(session.nominated_player_id)) || null
+    : null;
+  const remainingMs = session.nomination_ends_at
+    ? Math.max(0, Number(session.nomination_ends_at) - Date.now())
+    : 0;
+  return {
+    season_id: season,
+    league_id: league,
+    status: session.status,
+    nomination_enabled: Boolean(session.nomination_enabled),
+    nominated_player_id: session.nominated_player_id,
+    nomination_ends_at: session.nomination_ends_at,
+    remaining_ms: remainingMs,
+    nominated_player: nominated,
+    sold_count: playersForLeague.filter((player) => player.locked).length,
+    remaining_count: playersForLeague.filter((player) => !player.locked).length,
+    player_count: playersForLeague.length,
+  };
+}
+
+async function getHomeSummary({ leagueId, seasonId, managerName }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const state = await getAuctionState(league, season);
+  const trades = await getTrades(league, season);
+  let managerSummary = null;
+  if (managerName) {
+    const manager = await get(
+      'SELECT * FROM managers WHERE name = ? AND lower(league_id) = lower(?)',
+      [managerName, league]
+    );
+    if (manager) {
+      const budgetRow = await get(
+        'SELECT amount FROM budget WHERE manager_id = ? AND season_id = ?',
+        [manager.id, season]
+      );
+      const cap = Number(budgetRow?.amount) || 0;
+      const spent = await getManagerSpent(manager.name, league, season);
+      const roster = await getRoster({ leagueId: league, seasonId: season, managerId: manager.id });
+      managerSummary = {
+        manager_id: manager.id,
+        manager_name: manager.name,
+        team: manager.team,
+        budget: cap,
+        spent,
+        remaining: cap - spent,
+        roster_count: roster.players.length,
+      };
+    }
+  }
+  return {
+    auction: state,
+    trades: trades.slice(0, 8),
+    manager: managerSummary,
+  };
+}
+
+async function clearBids(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  await withTransaction(async () => {
+    await run('DELETE FROM bids WHERE league_id = ? AND season_id = ?', [league, season]);
+    await run('DELETE FROM roster_slots WHERE league_id = ? AND season_id = ?', [league, season]);
+    await run('DELETE FROM trades WHERE league_id = ? AND season_id = ?', [league, season]);
+    await run(
+      `UPDATE auction_sessions
+       SET status = 'open', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL
+       WHERE season_id = ? AND league_id = ?`,
+      [season, league]
+    );
+  });
+  return { message: 'League draft has been reset' };
+}
+
+async function getSeasons() {
+  return all('SELECT id, label, is_current FROM seasons ORDER BY id DESC');
+}
+
+async function getCurrentSeason() {
+  return get('SELECT id, label, is_current FROM seasons WHERE is_current = 1 LIMIT 1')
+    || get('SELECT id, label, is_current FROM seasons ORDER BY id DESC LIMIT 1');
+}
+
+async function ensureBudgetForManager(managerId, seasonId = DEFAULT_SEASON_ID) {
+  await run(
+    'INSERT OR IGNORE INTO budget (amount, manager_id, season_id) VALUES (?, ?, ?)',
+    [budget, managerId, normalizeSeasonId(seasonId)]
+  );
+}
+
+module.exports = {
+  initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
+  createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague,
+  clearBids, getBudgetRows, getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster,
+  setRosterRole, recordTrade, getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination,
+  getExpiredNominations, resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason,
+  ensureBudgetForManager, getAuctionSession, DEFAULT_SEASON_ID, NOMINATION_SECONDS,
+};

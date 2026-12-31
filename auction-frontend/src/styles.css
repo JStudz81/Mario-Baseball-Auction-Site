@@ -11,7 +11,10 @@ body {
 }
 
 app-root:has(app-auction),
-app-root:has(app-roster) {
+app-root:has(app-roster),
+app-root:has(app-home),
+app-root:has(app-teams),
+app-root:has(app-results) {
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -19,14 +22,20 @@ app-root:has(app-roster) {
 }
 
 app-auction,
-app-roster {
+app-roster,
+app-home,
+app-teams,
+app-results {
   flex: 1 1 auto;
   min-height: 0;
 }
 
 @media (max-width: 800px) {
   app-root:has(app-auction),
-  app-root:has(app-roster) {
+  app-root:has(app-roster),
+  app-root:has(app-home),
+  app-root:has(app-teams),
+  app-root:has(app-results) {
     height: auto;
     overflow: visible;
   }
