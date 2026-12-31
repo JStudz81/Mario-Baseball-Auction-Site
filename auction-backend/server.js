@@ -15,8 +15,9 @@ const { Server } = require('socket.io')
 
 // Database is opened in start() before the server accepts requests.
 
-app.use(cors({ origin: 'http://localhost:4200', origin: 'http://68.40.73.29:4200' }));
-app.use(express.json());
+app.use(cors({
+  origin: ['http://localhost:4200', 'http://68.40.73.29:4200']
+}));app.use(express.json());
 app.use(session({ 
   secret: JWT_SECRET, 
   resave: false, 
