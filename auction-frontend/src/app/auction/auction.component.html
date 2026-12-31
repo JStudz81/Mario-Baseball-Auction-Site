@@ -134,32 +134,6 @@
       <p class="bid-error">{{ bidError() }}</p>
     }
 
-    <label class="field" for="dialog-bidder">
-      <span class="field-label">Bidder</span>
-      <select
-        id="dialog-bidder"
-        [ngModel]="selectedBidder()"
-        (ngModelChange)="selectedBidder.set($event)"
-        name="bidder"
-      >
-        @if (currentUser()) {
-          <!-- Only show the logged-in user's manager -->
-          <option [value]="currentUser()?.username">{{ currentUser()?.username }} — {{ currentUser()?.team }}</option>
-        } @else {
-          <!-- Show all managers but only allow own team to be selected -->
-          <option value="">Select your team...</option>
-          @for (manager of managersInLeague(); track manager.id) {
-            <option [value]="manager.name" [disabled]="manager.name !== currentUser()?.username">
-              {{ manager.name }} — {{ manager.team }}
-              @if (manager.name === currentUser()?.username) {
-                (You)
-              }
-            </option>
-          }
-        }
-      </select>
-    </label>
-
     <label class="field" for="dialog-amount">
       <span class="field-label">Bid amount ($)</span>
       <input

@@ -22,7 +22,6 @@ export class AuctionComponent {
   leagues = signal<League[]>([]);
   selectedLeague = signal('Main');
   selectedPlayer = signal<Player | undefined>(undefined);
-  selectedBidder = signal('');
   bidAmount = signal(1);
   bidError = signal('');
   loadError = signal('');
@@ -130,7 +129,6 @@ export class AuctionComponent {
 
   showBidDialog(player: Player): void {
     this.selectedPlayer.set(player);
-    this.selectedBidder.set('');
     this.bidAmount.set(this.minimumBid(player));
     this.bidError.set('');
     const dialog = document.getElementById('bid-dialog') as HTMLDialogElement | null;
@@ -139,7 +137,6 @@ export class AuctionComponent {
 
   placeBid(): void {
     const player = this.selectedPlayer();
-    const bidderName = this.selectedBidder();
     const bidAmount = Number(this.bidAmount());
 
     if (!player) {
@@ -147,23 +144,16 @@ export class AuctionComponent {
       return;
     }
     
-    console.log(this.currentUser())
-    // Check if user is authenticated - only allow bids from logged-in user's manager
-    if (!this.currentUser()) {
+    const user = this.currentUser();
+
+    if (!user) {
       this.bidError.set('You must be logged in to place a bid. Please login with your account.');
       return;
     }
 
-    if (!bidderName) {
-      this.bidError.set('Choose a manager.');
-      return;
-    }
+    const bidderName = user.username;
     
-    // Validate that the selected bidder matches the authenticated user's manager
-    if (bidderName !== this.currentUser()?.username) {
-      this.bidError.set(`Only ${this.currentUser()?.username} can place bids for this account.`);
-      return;
-    }
+    // Validate that the bidder matches the authenticated user's manager (always true now)
 
     if (!Number.isInteger(bidAmount) || bidAmount < this.minimumBid(player)) {
       this.bidError.set(`Enter a whole dollar amount of at least $${this.minimumBid(player)}.`);
