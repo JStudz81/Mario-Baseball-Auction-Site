@@ -8,6 +8,21 @@ import { AuthService } from '../services/auth.service';
 import { RealtimeService } from '../services/realtime.service';
 import { LeagueSeasonService } from '../services/league-season.service';
 
+export const FIELD_SPOTS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'] as const;
+export type FieldSpot = (typeof FIELD_SPOTS)[number];
+
+const FIELD_LABELS: Record<FieldSpot, string> = {
+  P: 'Pitcher',
+  C: 'Catcher',
+  '1B': 'First',
+  '2B': 'Second',
+  '3B': 'Third',
+  SS: 'Short',
+  LF: 'Left',
+  CF: 'Center',
+  RF: 'Right',
+};
+
 @Component({
   selector: 'app-roster',
   standalone: true,
@@ -16,6 +31,9 @@ import { LeagueSeasonService } from '../services/league-season.service';
   templateUrl: './roster.component.html'
 })
 export class RosterComponent {
+  readonly fieldSpots = FIELD_SPOTS;
+  readonly fieldLabels = FIELD_LABELS;
+
   players = signal<Player[]>([]);
   managers = signal<Manager[]>([]);
   budget = signal<BudgetItem[]>([]);
@@ -25,7 +43,10 @@ export class RosterComponent {
   playersLoaded = signal(false);
   managersLoaded = signal(false);
   currentUser: AuthService['currentUser'];
-  positionDrafts = signal<Record<string, string>>({});
+  draggingPlayerId = signal<string | null>(null);
+  selectedPlayerId = signal<string | null>(null);
+  dropTarget = signal<string | null>(null);
+  savingLineup = signal(false);
 
   managersInLeague = computed(() =>
     this.managers().filter((manager) =>
@@ -46,6 +67,15 @@ export class RosterComponent {
   });
 
   rosterPlayers = computed(() => this.players());
+
+  lockedPlayers = computed(() =>
+    this.rosterPlayers()
+      .filter((player) => player.locked)
+      .slice()
+      .sort((a, b) => (a.batting_order || 999) - (b.batting_order || 999) || a.name.localeCompare(b.name))
+  );
+
+  livePlayers = computed(() => this.rosterPlayers().filter((player) => !player.locked));
 
   rosterSize = computed(() => this.rosterPlayers().length);
 
@@ -73,6 +103,33 @@ export class RosterComponent {
     return Boolean(user.is_admin) || user.username === manager.name;
   });
 
+  fieldAssignments = computed(() => {
+    const assignments: Record<FieldSpot, Player | null> = {
+      P: null, C: null, '1B': null, '2B': null, '3B': null, SS: null, LF: null, CF: null, RF: null,
+    };
+    const used = new Set<string>();
+    for (const player of this.lockedPlayers()) {
+      const spot = this.asFieldSpot(player.position);
+      if (spot && !assignments[spot]) {
+        assignments[spot] = player;
+        used.add(String(player.id));
+      }
+    }
+    if (used.size === 0) {
+      this.lockedPlayers().slice(0, FIELD_SPOTS.length).forEach((player, index) => {
+        assignments[FIELD_SPOTS[index]] = player;
+      });
+    }
+    return assignments;
+  });
+
+  benchPlayers = computed(() => {
+    const assigned = new Set(
+      FIELD_SPOTS.map((spot) => this.fieldAssignments()[spot]).filter(Boolean).map((player) => String(player!.id))
+    );
+    return this.lockedPlayers().filter((player) => !assigned.has(String(player.id)));
+  });
+
   constructor(
     private dataService: DataService,
     public authService: AuthService,
@@ -85,7 +142,12 @@ export class RosterComponent {
     effect(() => {
       this.leagueSeason.contextKey();
       this.realtimeService.revision();
-      untracked(() => this.loadLeagueData());
+      untracked(() => {
+        if (this.draggingPlayerId()) {
+          return;
+        }
+        this.loadLeagueData();
+      });
     });
   }
 
@@ -99,6 +161,7 @@ export class RosterComponent {
 
   selectManager(managerName: string): void {
     this.selectedManagerName.set(managerName);
+    this.selectedPlayerId.set(null);
     this.loadRoster();
   }
 
@@ -106,31 +169,133 @@ export class RosterComponent {
     this.router.navigate(['/auction']);
   }
 
-  positionValue(player: Player): string {
-    return this.positionDrafts()[String(player.id)] ?? player.position ?? '';
+  asFieldSpot(value: string | null | undefined): FieldSpot | null {
+    if (!value) {
+      return null;
+    }
+    const spot = value.trim().toUpperCase() as FieldSpot;
+    return FIELD_SPOTS.includes(spot) ? spot : null;
   }
 
-  updatePositionDraft(player: Player, value: string): void {
-    this.positionDrafts.update((current) => ({ ...current, [String(player.id)]: value }));
+  playerSpot(player: Player): string {
+    for (const spot of FIELD_SPOTS) {
+      if (this.fieldAssignments()[spot] && String(this.fieldAssignments()[spot]!.id) === String(player.id)) {
+        return spot;
+      }
+    }
+    return 'Bench';
   }
 
-  savePosition(player: Player): void {
-    if (!player.locked) {
+  isSelected(player: Player | null | undefined): boolean {
+    return Boolean(player && this.selectedPlayerId() === String(player.id));
+  }
+
+  isDragging(player: Player | null | undefined): boolean {
+    return Boolean(player && this.draggingPlayerId() === String(player.id));
+  }
+
+  canDrag(player: Player | null | undefined): boolean {
+    return Boolean(player?.locked && this.canEditRoles());
+  }
+
+  selectPlayer(player: Player, event?: Event): void {
+    event?.stopPropagation();
+    if (!this.canDrag(player)) {
       return;
     }
-    this.saveError.set('');
-    this.dataService.updateRosterRole(
-      player.id,
-      this.leagueSeason.selectedLeague(),
-      this.leagueSeason.selectedSeason(),
-      { position: this.positionValue(player) }
-    ).subscribe({
-      next: () => this.loadRoster(),
-      error: (error) => this.saveError.set(error?.error?.error || 'Could not save position.'),
-    });
+    this.selectedPlayerId.update((current) => current === String(player.id) ? null : String(player.id));
   }
 
-  toggleCaptain(player: Player): void {
+  onBattingClick(player: Player, index: number): void {
+    const selected = this.selectedPlayerId();
+    if (selected && selected !== String(player.id) && this.canEditRoles()) {
+      this.moveBattingOrder(selected, index);
+      return;
+    }
+    this.selectPlayer(player);
+  }
+
+  onSpotPlayerClick(player: Player, spot: FieldSpot | 'bench', event: Event): void {
+    event.stopPropagation();
+    const selected = this.selectedPlayerId();
+    if (selected && selected !== String(player.id) && this.canEditRoles()) {
+      this.assignFieldSpot(selected, spot);
+      return;
+    }
+    this.selectPlayer(player);
+  }
+
+  onDragStart(event: DragEvent, player: Player | null | undefined): void {
+    if (!player || !this.canDrag(player)) {
+      event.preventDefault();
+      return;
+    }
+    this.draggingPlayerId.set(String(player.id));
+    this.selectedPlayerId.set(String(player.id));
+    event.dataTransfer?.setData('text/plain', String(player.id));
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+    }
+  }
+
+  onDragEnd(): void {
+    this.draggingPlayerId.set(null);
+    this.dropTarget.set(null);
+  }
+
+  onDragOver(event: DragEvent, target: string): void {
+    if (!this.canEditRoles() || !this.draggingPlayerId()) {
+      return;
+    }
+    event.preventDefault();
+    this.dropTarget.set(target);
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+  }
+
+  onDragLeave(target: string): void {
+    if (this.dropTarget() === target) {
+      this.dropTarget.set(null);
+    }
+  }
+
+  onDropOrder(event: DragEvent, index: number): void {
+    event.preventDefault();
+    const playerId = this.draggingPlayerId() || this.selectedPlayerId();
+    this.dropTarget.set(null);
+    this.draggingPlayerId.set(null);
+    if (playerId) {
+      this.moveBattingOrder(playerId, index);
+    }
+  }
+
+  onDropSpot(event: DragEvent, spot: FieldSpot | 'bench'): void {
+    event.preventDefault();
+    const playerId = this.draggingPlayerId() || this.selectedPlayerId();
+    this.dropTarget.set(null);
+    this.draggingPlayerId.set(null);
+    if (playerId) {
+      this.assignFieldSpot(playerId, spot);
+    }
+  }
+
+  onOrderClick(index: number): void {
+    const playerId = this.selectedPlayerId();
+    if (playerId) {
+      this.moveBattingOrder(playerId, index);
+    }
+  }
+
+  onSpotClick(spot: FieldSpot | 'bench'): void {
+    const playerId = this.selectedPlayerId();
+    if (playerId) {
+      this.assignFieldSpot(playerId, spot);
+    }
+  }
+
+  toggleCaptain(player: Player, event?: Event): void {
+    event?.stopPropagation();
     if (!player.locked) {
       return;
     }
@@ -143,6 +308,102 @@ export class RosterComponent {
     ).subscribe({
       next: () => this.loadRoster(),
       error: (error) => this.saveError.set(error?.error?.error || 'Could not update captain.'),
+    });
+  }
+
+  private moveBattingOrder(playerId: string, targetIndex: number): void {
+    if (!this.canEditRoles()) {
+      return;
+    }
+    const order = this.lockedPlayers().slice();
+    const fromIndex = order.findIndex((player) => String(player.id) === playerId);
+    if (fromIndex < 0) {
+      return;
+    }
+    const [moved] = order.splice(fromIndex, 1);
+    const insertAt = Math.max(0, Math.min(targetIndex, order.length));
+    if (fromIndex === insertAt) {
+      this.selectedPlayerId.set(null);
+      return;
+    }
+    order.splice(insertAt, 0, moved);
+    this.applyLineup(order, this.currentPositions());
+  }
+
+  private assignFieldSpot(playerId: string, spot: FieldSpot | 'bench'): void {
+    if (!this.canEditRoles()) {
+      return;
+    }
+    const player = this.lockedPlayers().find((item) => String(item.id) === playerId);
+    if (!player) {
+      return;
+    }
+    const positions = this.currentPositions();
+    const previousSpot = FIELD_SPOTS.find((item) => this.fieldAssignments()[item] && String(this.fieldAssignments()[item]!.id) === playerId) || null;
+    if (spot === 'bench') {
+      positions[playerId] = null;
+      this.applyLineup(this.lockedPlayers(), positions);
+      return;
+    }
+    const occupant = this.fieldAssignments()[spot];
+    positions[playerId] = spot;
+    if (occupant && String(occupant.id) !== playerId) {
+      positions[String(occupant.id)] = previousSpot;
+    }
+    this.applyLineup(this.lockedPlayers(), positions);
+  }
+
+  private currentPositions(): Record<string, string | null> {
+    const positions: Record<string, string | null> = {};
+    for (const player of this.lockedPlayers()) {
+      positions[String(player.id)] = null;
+    }
+    for (const spot of FIELD_SPOTS) {
+      const player = this.fieldAssignments()[spot];
+      if (player) {
+        positions[String(player.id)] = spot;
+      }
+    }
+    return positions;
+  }
+
+  private applyLineup(order: Player[], positions: Record<string, string | null>): void {
+    const live = this.livePlayers();
+    const nextLocked = order.map((player, index) => ({
+      ...player,
+      batting_order: index + 1,
+      position: positions[String(player.id)] ?? null,
+    }));
+    this.players.set([...nextLocked, ...live]);
+    this.selectedPlayerId.set(null);
+    this.persistLineup(nextLocked, positions);
+  }
+
+  private persistLineup(order: Player[], positions: Record<string, string | null>): void {
+    const managerName = this.selectedManagerName();
+    if (!managerName) {
+      return;
+    }
+    this.saveError.set('');
+    this.savingLineup.set(true);
+    this.dataService.saveRosterLineup(
+      this.leagueSeason.selectedLeague(),
+      this.leagueSeason.selectedSeason(),
+      managerName,
+      {
+        batting_order: order.map((player) => player.id),
+        positions,
+      }
+    ).subscribe({
+      next: (result) => {
+        this.players.set(result.players);
+        this.savingLineup.set(false);
+      },
+      error: (error) => {
+        this.savingLineup.set(false);
+        this.saveError.set(error?.error?.error || 'Could not save lineup.');
+        this.loadRoster();
+      },
     });
   }
 

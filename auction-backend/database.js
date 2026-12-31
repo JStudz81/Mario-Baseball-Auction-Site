@@ -119,10 +119,12 @@ async function initDB() {
     draft_manager_id TEXT,
     position TEXT,
     is_captain INTEGER NOT NULL DEFAULT 0,
+    batting_order INTEGER,
     UNIQUE (season_id, league_id, player_id)
   )`);
 
   await ensureColumn('roster_slots', 'draft_manager_id', 'TEXT');
+  await ensureColumn('roster_slots', 'batting_order', 'INTEGER');
   await run(`
     UPDATE roster_slots
     SET draft_manager_id = COALESCE(
@@ -382,8 +384,63 @@ function mapPlayerRow(row) {
     winning_amount: row.winning_amount == null ? null : Number(row.winning_amount),
     position: row.position || null,
     is_captain: Boolean(row.is_captain),
+    batting_order: row.batting_order == null ? null : Number(row.batting_order),
     source: row.source || null,
   };
+}
+
+const FIELD_POSITIONS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
+const FIELD_POSITION_ALIASES = {
+  P: 'P',
+  PITCHER: 'P',
+  C: 'C',
+  CATCHER: 'C',
+  '1B': '1B',
+  FIRST: '1B',
+  '2B': '2B',
+  SECOND: '2B',
+  '3B': '3B',
+  THIRD: '3B',
+  SS: 'SS',
+  SHORT: 'SS',
+  SHORTSTOP: 'SS',
+  LF: 'LF',
+  CF: 'CF',
+  RF: 'RF',
+};
+
+function normalizeFieldPosition(value) {
+  if (value == null || value === '') {
+    return null;
+  }
+  const key = String(value).trim().toUpperCase().replace(/\s+/g, ' ');
+  return FIELD_POSITION_ALIASES[key] || (FIELD_POSITIONS.includes(key) ? key : null);
+}
+
+async function nextBattingOrder(league, season, managerId) {
+  const row = await get(
+    `SELECT COALESCE(MAX(batting_order), 0) AS max_order
+     FROM roster_slots
+     WHERE league_id = ? AND season_id = ? AND manager_id = ?`,
+    [league, season, managerId]
+  );
+  return (Number(row?.max_order) || 0) + 1;
+}
+
+async function compactBattingOrders(league, season, managerId) {
+  const slots = await all(
+    `SELECT id, batting_order FROM roster_slots
+     WHERE league_id = ? AND season_id = ? AND manager_id = ?
+     ORDER BY CASE WHEN batting_order IS NULL THEN 1 ELSE 0 END, batting_order, id`,
+    [league, season, managerId]
+  );
+  const alreadyCompact = slots.every((slot, index) => Number(slot.batting_order) === index + 1);
+  if (alreadyCompact) {
+    return;
+  }
+  for (let index = 0; index < slots.length; index += 1) {
+    await run('UPDATE roster_slots SET batting_order = ? WHERE id = ?', [index + 1, slots[index].id]);
+  }
 }
 
 async function getPlayersForLeague(league_id = 'Main', season_id = DEFAULT_SEASON_ID) {
@@ -399,6 +456,7 @@ async function getPlayersForLeague(league_id = 'Main', season_id = DEFAULT_SEASO
             r.winning_amount AS winning_amount,
             r.position AS position,
             r.is_captain AS is_captain,
+            r.batting_order AS batting_order,
             r.source AS source
      FROM players p
      LEFT JOIN bids b ON b.id = (
@@ -619,10 +677,11 @@ async function lockPlayer({ playerId, leagueId, seasonId }) {
       throw new BidError('Winning manager was not found', 400);
     }
 
+    const battingOrder = await nextBattingOrder(league, season, manager.id);
     await run(
-      `INSERT INTO roster_slots (season_id, league_id, manager_id, draft_manager_id, player_id, winning_amount, source)
-       VALUES (?, ?, ?, ?, ?, ?, 'draft')`,
-      [season, league, manager.id, manager.id, playerId, Number(current.amount)]
+      `INSERT INTO roster_slots (season_id, league_id, manager_id, draft_manager_id, player_id, winning_amount, source, batting_order)
+       VALUES (?, ?, ?, ?, ?, ?, 'draft', ?)`,
+      [season, league, manager.id, manager.id, playerId, Number(current.amount), battingOrder]
     );
 
     const session = await getAuctionSession(league, season);
@@ -680,7 +739,6 @@ async function unlockDraft({ leagueId, seasonId }) {
 async function getRoster({ leagueId, seasonId, managerId = null, managerName = null }) {
   const league = normalizeLeagueId(leagueId);
   const season = normalizeSeasonId(seasonId);
-  const playersForLeague = await getPlayersForLeague(league, season);
   let manager = null;
   if (managerId) {
     manager = await get('SELECT * FROM managers WHERE id = ?', [managerId]);
@@ -691,6 +749,11 @@ async function getRoster({ leagueId, seasonId, managerId = null, managerName = n
     );
   }
 
+  if (manager) {
+    await compactBattingOrders(league, season, manager.id);
+  }
+
+  const playersForLeague = await getPlayersForLeague(league, season);
   const roster = playersForLeague.filter((player) => {
     if (player.locked) {
       if (!manager) return true;
@@ -703,7 +766,15 @@ async function getRoster({ leagueId, seasonId, managerId = null, managerName = n
     ...player,
     amount: player.locked ? Number(player.winning_amount) || 0 : player.amount,
     holder: player.locked ? player.owner : player.bidder,
-  }));
+    position: player.locked ? (normalizeFieldPosition(player.position) || player.position || null) : player.position,
+  })).sort((a, b) => {
+    if (a.locked !== b.locked) {
+      return Number(b.locked) - Number(a.locked);
+    }
+    const orderA = a.batting_order == null ? Number.MAX_SAFE_INTEGER : a.batting_order;
+    const orderB = b.batting_order == null ? Number.MAX_SAFE_INTEGER : b.batting_order;
+    return orderA - orderB || String(a.name).localeCompare(String(b.name));
+  });
 
   return { manager, players: roster };
 }
@@ -753,6 +824,84 @@ async function setRosterRole({ leagueId, seasonId, playerId, position, isCaptain
   );
 }
 
+async function setRosterLineup({
+  leagueId,
+  seasonId,
+  managerId = null,
+  managerName = null,
+  battingOrder,
+  positions,
+  actorManagerId,
+  isAdmin,
+}) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  let manager = null;
+  if (managerId) {
+    manager = await get('SELECT * FROM managers WHERE id = ?', [managerId]);
+  } else if (managerName) {
+    manager = await get(
+      'SELECT * FROM managers WHERE name = ? AND lower(league_id) = lower(?)',
+      [managerName, league]
+    );
+  }
+  if (!manager) {
+    throw new BidError('Team not found', 404);
+  }
+  if (!isAdmin && manager.id !== actorManagerId) {
+    throw new BidError('You can only edit your own roster lineup', 403);
+  }
+  if (!Array.isArray(battingOrder)) {
+    throw new BidError('Batting order must be a list of player ids', 400);
+  }
+
+  const slots = await all(
+    'SELECT * FROM roster_slots WHERE league_id = ? AND season_id = ? AND manager_id = ?',
+    [league, season, manager.id]
+  );
+  const slotIds = new Set(slots.map((slot) => String(slot.player_id)));
+  const orderedIds = battingOrder.map((id) => String(id));
+  if (orderedIds.length !== slotIds.size || orderedIds.some((id) => !slotIds.has(id)) || new Set(orderedIds).size !== orderedIds.length) {
+    throw new BidError('Batting order must include each locked player once', 400);
+  }
+
+  const assignment = positions && typeof positions === 'object' ? positions : {};
+  const usedSpots = new Set();
+  const nextPositions = {};
+  for (const playerId of orderedIds) {
+    const raw = Object.prototype.hasOwnProperty.call(assignment, playerId) ? assignment[playerId] : undefined;
+    const position = raw === undefined ? undefined : normalizeFieldPosition(raw);
+    if (raw != null && raw !== '' && !position) {
+      throw new BidError('Use a standard field position: P, C, 1B, 2B, 3B, SS, LF, CF, or RF', 400);
+    }
+    if (position) {
+      if (usedSpots.has(position)) {
+        throw new BidError(`${position} can only be assigned to one player`, 400);
+      }
+      usedSpots.add(position);
+    }
+    nextPositions[playerId] = position === undefined ? undefined : position;
+  }
+
+  await withTransaction(async () => {
+    for (let index = 0; index < orderedIds.length; index += 1) {
+      const playerId = orderedIds[index];
+      const slot = slots.find((item) => String(item.player_id) === playerId);
+      const position = nextPositions[playerId];
+      if (position === undefined) {
+        await run('UPDATE roster_slots SET batting_order = ? WHERE id = ?', [index + 1, slot.id]);
+      } else {
+        await run(
+          'UPDATE roster_slots SET batting_order = ?, position = ? WHERE id = ?',
+          [index + 1, position, slot.id]
+        );
+      }
+    }
+  });
+
+  return getRoster({ leagueId: league, seasonId: season, managerId: manager.id });
+}
+
 async function recordTrade({ leagueId, seasonId, fromManagerId, toManagerId, playerId, note }) {
   return withTransaction(async () => {
     const league = normalizeLeagueId(leagueId);
@@ -782,10 +931,12 @@ async function recordTrade({ leagueId, seasonId, fromManagerId, toManagerId, pla
 
     await run(
       `UPDATE roster_slots
-       SET manager_id = ?, source = 'trade', is_captain = 0
+       SET manager_id = ?, source = 'trade', is_captain = 0, position = NULL, batting_order = NULL
        WHERE id = ?`,
       [toManagerId, slot.id]
     );
+    await compactBattingOrders(league, season, fromManagerId);
+    await compactBattingOrders(league, season, toManagerId);
     const result = await run(
       `INSERT INTO trades (season_id, league_id, from_manager_id, to_manager_id, player_id, note)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1021,7 +1172,7 @@ module.exports = {
   initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague,
   clearBids, getBudgetRows, getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster,
-  setRosterRole, recordTrade, getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination,
+  setRosterRole, setRosterLineup, recordTrade, getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination,
   getExpiredNominations, resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason,
   ensureBudgetForManager, getAuctionSession, DEFAULT_SEASON_ID, NOMINATION_SECONDS,
 };

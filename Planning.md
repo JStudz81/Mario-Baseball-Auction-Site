@@ -30,6 +30,8 @@
   - Admin selects the player that will be bid on
   - Two players can not be bid on at the same time
 - [x] Properly update the bidding dialog if somebody bids while its open
+- [ ] After a bid is placed, no other bid can be placed for 1 seconds, the timer resets back to 10 seconds if there are less than 10 seconds on the clock
+- [ ] Increase the base time to 2 minutes
 
 ## Teams
 

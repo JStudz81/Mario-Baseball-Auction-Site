@@ -63,7 +63,13 @@
           <p class="board-subtitle">Managed by {{ selectedManager()?.name }}</p>
         }
       </div>
-      <p class="live-note">Locked draft picks stay on this roster. During an open draft, current high bids also appear here. Trades update roster ownership only.</p>
+      <p class="live-note">
+        @if (canEditRoles()) {
+          Drag locked players to reorder the batting order, or drop them on a field spot or the bench.
+        } @else {
+          Locked draft picks stay on this roster. Sign in as this manager to rearrange the lineup.
+        }
+      </p>
     </div>
 
     @if (loadError()) {
@@ -79,55 +85,172 @@
       <p class="board-message">This team does not currently hold any players.</p>
     }
 
-    <div class="player-grid">
-      @for (player of rosterPlayers(); track player.id) {
-        <article class="player-card">
-          <div class="player-photo-frame">
-            @if (player.image) {
-              <img class="player-photo" [src]="player.image" [alt]="player.name" />
-            } @else {
-              <div class="player-photo player-photo--empty" aria-hidden="true">{{ player.code }}</div>
+    @if (lockedPlayers().length) {
+      <div class="lineup-board">
+        <section class="panel batting-panel">
+          <div class="panel-head">
+            <h3>Batting order</h3>
+            <p>{{ lockedPlayers().length }} locked</p>
+          </div>
+          <ol class="batting-list">
+            @for (player of lockedPlayers(); track player.id; let index = $index) {
+              <li
+                class="batting-row"
+                tabindex="0"
+                [attr.aria-label]="'Batting ' + (index + 1) + ': ' + player.name"
+                [class.selected]="isSelected(player)"
+                [class.dragging]="isDragging(player)"
+                [class.drop-target]="dropTarget() === 'order:' + index"
+                [attr.draggable]="canDrag(player)"
+                (dragstart)="onDragStart($event, player)"
+                (dragend)="onDragEnd()"
+                (dragover)="onDragOver($event, 'order:' + index)"
+                (dragleave)="onDragLeave('order:' + index)"
+                (drop)="onDropOrder($event, index)"
+                (click)="onBattingClick(player, index)"
+                (keydown.enter)="onBattingClick(player, index)"
+              >
+                <span class="order-num">{{ index + 1 }}</span>
+                <div class="token-photo">
+                  @if (player.image) {
+                    <img [src]="player.image" [alt]="player.name" draggable="false" />
+                  } @else {
+                    <span>{{ player.code }}</span>
+                  }
+                </div>
+                <div class="token-copy">
+                  <strong>{{ player.name }}</strong>
+                  <span>{{ playerSpot(player) }} · {{ player.amount | currency:'USD':'symbol':'1.0-0' }}</span>
+                </div>
+                @if (player.is_captain) {
+                  <span class="badge badge-captain">C</span>
+                }
+                @if (canEditRoles()) {
+                  <button type="button" class="captain-btn" (click)="toggleCaptain(player, $event)">
+                    {{ player.is_captain ? 'Uncaptain' : 'Captain' }}
+                  </button>
+                }
+              </li>
             }
+          </ol>
+        </section>
+
+        <section class="panel field-panel">
+          <div class="panel-head">
+            <h3>Field</h3>
+            <p>Drop a player on a spot to assign defense</p>
           </div>
 
-          <div class="player-body">
-            <p class="player-code">{{ player.code }}</p>
-            <h3 class="player-name">{{ player.name }}</h3>
-            <div class="player-meta">
-              <span class="badge badge-amount">{{ player.amount | currency:'USD':'symbol':'1.0-0' }}</span>
-              @if (player.locked) {
-                <span class="badge badge-locked">Locked</span>
-              } @else {
-                <span class="badge">Live bid</span>
-              }
-              @if (player.is_captain) {
-                <span class="badge badge-captain">Captain</span>
-              }
-              @if (player.position) {
-                <span class="badge">{{ player.position }}</span>
-              }
-            </div>
-
-            @if (canEditRoles() && player.locked) {
-              <label class="role-field">
-                <span>Position</span>
-                <input
-                  type="text"
-                  [ngModel]="positionValue(player)"
-                  (ngModelChange)="updatePositionDraft(player, $event)"
-                  placeholder="P, C, 1B..."
-                />
-              </label>
-              <div class="role-actions">
-                <button type="button" (click)="savePosition(player)">Save position</button>
-                <button type="button" (click)="toggleCaptain(player)">
-                  {{ player.is_captain ? 'Remove captain' : 'Make captain' }}
-                </button>
+          <div class="diamond" aria-label="Defensive field">
+            <img class="field-art" src="baseball-field.png" alt="" />
+            @for (spot of fieldSpots; track spot) {
+              <div
+                class="spot"
+                role="button"
+                tabindex="0"
+                [class]="'spot spot-' + spot"
+                [class.occupied]="fieldAssignments()[spot]"
+                [class.selected]="isSelected(fieldAssignments()[spot])"
+                [class.drop-target]="dropTarget() === 'spot:' + spot"
+                [attr.aria-label]="spot + ' ' + (fieldAssignments()[spot]?.name || 'empty')"
+                [attr.draggable]="canDrag(fieldAssignments()[spot])"
+                (dragstart)="onDragStart($event, fieldAssignments()[spot])"
+                (dragend)="onDragEnd()"
+                (dragover)="onDragOver($event, 'spot:' + spot)"
+                (dragleave)="onDragLeave('spot:' + spot)"
+                (drop)="onDropSpot($event, spot)"
+                (click)="onSpotClick(spot)"
+                (keydown.enter)="onSpotClick(spot)"
+              >
+                <span class="spot-label">{{ spot }}</span>
+                @if (fieldAssignments()[spot]; as player) {
+                  <div
+                    class="spot-player"
+                    [attr.draggable]="canDrag(player)"
+                    (dragstart)="onDragStart($event, player)"
+                    (dragend)="onDragEnd()"
+                    (click)="onSpotPlayerClick(player, spot, $event)"
+                  >
+                    @if (player.image) {
+                      <img [src]="player.image" [alt]="player.name" draggable="false" />
+                    } @else {
+                      <span>{{ player.code }}</span>
+                    }
+                    <strong>{{ player.name }}</strong>
+                  </div>
+                } @else {
+                  <span class="spot-empty">{{ fieldLabels[spot] }}</span>
+                }
               </div>
             }
           </div>
-        </article>
-      }
-    </div>
+
+          <div
+            class="bench"
+            role="button"
+            tabindex="0"
+            [class.drop-target]="dropTarget() === 'spot:bench'"
+            aria-label="Bench"
+            (dragover)="onDragOver($event, 'spot:bench')"
+            (dragleave)="onDragLeave('spot:bench')"
+            (drop)="onDropSpot($event, 'bench')"
+            (click)="onSpotClick('bench')"
+            (keydown.enter)="onSpotClick('bench')"
+          >
+            <p class="bench-label">Bench</p>
+            @if (benchPlayers().length === 0) {
+              <p class="bench-empty">Drop a player here to take them off the field.</p>
+            } @else {
+              <div class="bench-list">
+                @for (player of benchPlayers(); track player.id) {
+                  <div
+                    class="bench-player"
+                    [class.selected]="isSelected(player)"
+                    [class.dragging]="isDragging(player)"
+                    [attr.draggable]="canDrag(player)"
+                    (dragstart)="onDragStart($event, player)"
+                    (dragend)="onDragEnd()"
+                    (click)="onSpotPlayerClick(player, 'bench', $event)"
+                  >
+                    @if (player.image) {
+                      <img [src]="player.image" [alt]="player.name" draggable="false" />
+                    } @else {
+                      <span>{{ player.code }}</span>
+                    }
+                    <strong>{{ player.name }}</strong>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (livePlayers().length) {
+      <section class="panel live-panel">
+        <div class="panel-head">
+          <h3>Current bids</h3>
+          <p>These players join the lineup after they lock.</p>
+        </div>
+        <div class="live-list">
+          @for (player of livePlayers(); track player.id) {
+            <article class="live-card">
+              <div class="token-photo">
+                @if (player.image) {
+                  <img [src]="player.image" [alt]="player.name" />
+                } @else {
+                  <span>{{ player.code }}</span>
+                }
+              </div>
+              <div class="token-copy">
+                <strong>{{ player.name }}</strong>
+                <span>{{ player.amount | currency:'USD':'symbol':'1.0-0' }} · Live bid</span>
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+    }
   </main>
 </div>

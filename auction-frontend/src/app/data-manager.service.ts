@@ -20,6 +20,7 @@ export interface Player {
   winning_amount?: number | null;
   position?: string | null;
   is_captain?: boolean;
+  batting_order?: number | null;
   source?: string | null;
   holder?: string | null;
   history?: BidHistoryItem[];
@@ -260,6 +261,23 @@ export class DataService {
     );
   }
 
+  saveRosterLineup(
+    leagueId: string,
+    seasonId: string,
+    managerName: string,
+    payload: { batting_order: Array<string | number>; positions: Record<string, string | null> }
+  ): Observable<RosterResponse> {
+    return this.http.put<RosterResponse>(
+      `${this.apiUrl}/api/roster/lineup?${this.scope(leagueId, seasonId)}`,
+      { manager: managerName, ...payload }
+    ).pipe(
+      map((result) => ({
+        ...result,
+        players: (result.players || []).map((player) => this.normalizePlayer(player)),
+      }))
+    );
+  }
+
   resetDraft(leagueId: string, seasonId: string): Observable<unknown> {
     return this.http.post(`${this.apiUrl}/api/reset-bids?${this.scope(leagueId, seasonId)}`, {
       league_id: leagueId,
@@ -277,6 +295,7 @@ export class DataService {
       owner: player.owner ?? null,
       winning_amount: player.winning_amount == null ? null : Number(player.winning_amount),
       is_captain: Boolean(player.is_captain),
+      batting_order: player.batting_order == null ? null : Number(player.batting_order),
     };
   }
 }

@@ -2,7 +2,7 @@ const express = require('express');
 const {
   initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
   getBidHistory, getPlayersForLeague, placeValidatedBid, getManagersByLeague, clearBids, getBudgetRows,
-  getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster, setRosterRole, recordTrade,
+  getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster, setRosterRole, setRosterLineup, recordTrade,
   getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination, getExpiredNominations,
   resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason, ensureBudgetForManager,
   DEFAULT_SEASON_ID,
@@ -339,6 +339,25 @@ app.get('/api/roster', async (req, res) => {
     res.json(result);
   } catch (error) {
     sendError(res, error, 'Server error fetching roster');
+  }
+});
+
+app.put('/api/roster/lineup', authenticate, async (req, res) => {
+  try {
+    const result = await setRosterLineup({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      managerId: typeof req.body.manager_id === 'string' ? req.body.manager_id : null,
+      managerName: typeof req.body.manager === 'string' ? req.body.manager : null,
+      battingOrder: req.body.batting_order,
+      positions: req.body.positions,
+      actorManagerId: req.manager?.id,
+      isAdmin: Boolean(req.user.is_admin),
+    });
+    emitSync({ reason: 'roster', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error, 'Server error updating roster lineup');
   }
 });
 
