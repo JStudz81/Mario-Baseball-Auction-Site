@@ -9,6 +9,7 @@
 - [ ] Track trades
   - This will not update the auction, but will update the roster page
 - [ ] Nice to have: Overview of different information like standings
+- [ ] Fix the register/login button
 
 ## Auction Draft
 - [ ] Display each baseball player
@@ -25,6 +26,7 @@
   - Auto lock at the end of timer
   - Admin selects the player that will be bid on
   - Two players can not be bid on at the same time
+- [ ] Properly update the bidding dialog if somebody bids while its open
 
 ## Teams
 - [ ] Display teams
