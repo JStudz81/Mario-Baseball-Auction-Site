@@ -62,6 +62,7 @@
 - [ ] Concatenation of all players' current stats
   - This information would be the same for all leagues
 - [ ] Nice to have: Filter and sort by different values
+- [ ] Advanced Analytics Area
 
 ### Playoffs
 
