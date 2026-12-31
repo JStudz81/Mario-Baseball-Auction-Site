@@ -19,8 +19,32 @@ const JWT_SECRET = process.env.JWT_SECRET || 'auction-secret-2027';
 const http = require('http');
 const { Server } = require('socket.io');
 
+function isAllowedOrigin(origin) {
+  if (!origin) {
+    return true;
+  }
+  const allowed = [
+    'http://localhost:4200',
+    'http://127.0.0.1:4200',
+    'http://68.40.73.29:4200',
+  ];
+  if (allowed.includes(origin)) {
+    return true;
+  }
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== 'http:' || url.port !== '4200') {
+      return false;
+    }
+    const host = url.hostname;
+    return /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 app.use(cors({
-  origin: ['http://localhost:4200', 'http://127.0.0.1:4200', 'http://68.40.73.29:4200'],
+  origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
 }));
 app.use(express.json());
 app.use(session({
@@ -33,7 +57,7 @@ app.use(session({
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: ['http://localhost:4200', 'http://127.0.0.1:4200', 'http://68.40.73.29:4200'],
+    origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
     methods: ['GET', 'POST'],
   },
 });

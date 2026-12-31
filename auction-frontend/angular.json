@@ -89,10 +89,12 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "auction-frontend:build:production"
+              "buildTarget": "auction-frontend:build:production",
+              "host": "0.0.0.0"
             },
             "prod": {
-              "buildTarget": "auction-frontend:build:prod"
+              "buildTarget": "auction-frontend:build:prod",
+              "host": "0.0.0.0"
             },
             "development": {
               "buildTarget": "auction-frontend:build:development"

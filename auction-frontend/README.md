@@ -10,11 +10,13 @@ To start a local development server against `http://localhost:3000`, run:
 npm start
 ```
 
-To point the same UI at the production API (`http://68.40.73.29:3000`):
+To point the same UI at the production API (`http://68.40.73.29:3000`) and listen on all network interfaces:
 
 ```bash
 npm run start:prod
 ```
+
+Other machines on the LAN can open `http://<this-pc-ip>:4200/`. From outside the network, use the public IP after port 4200 is forwarded.
 
 API hosts live in `src/environments/`:
 - `environment.local.ts` — local profile (`ng serve --configuration local`)
