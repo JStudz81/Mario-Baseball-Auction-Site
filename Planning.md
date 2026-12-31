@@ -52,9 +52,9 @@
 ### Standings
 
 - [ ] Record
-- [ ] RF
-- [ ] RA
-- [ ] Run dif
+- [ ] Runs for
+- [ ] Runs against 
+- [ ] Run difference 
 - [ ] Nice to have: W and L streak
 
 ### Stats
