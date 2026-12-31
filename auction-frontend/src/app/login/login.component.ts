@@ -25,6 +25,8 @@ export class Login {
   leagues: string[] = [];
   teamsForLeagues: Record<string, string[]> = {};
 
+  private apiUrl = 'http://68.40.73.29:3000';
+
   constructor(
     private authService: AuthService,
     private router: Router
@@ -35,7 +37,7 @@ export class Login {
 
   async loadLeagues(): Promise<void> {
     try {
-      const response = await fetch('http://localhost:3000/leagues');
+      const response = await fetch(this.apiUrl + '/leagues');
       if (response.ok) {
         const data = await response.json();
         this.leagues = data.map((l: any) => l.label);
@@ -47,7 +49,7 @@ export class Login {
 
   async loadTeamsForLeague(league: string): Promise<void> {
     try {
-      const response = await fetch(`http://localhost:3000/leagues/${encodeURIComponent(league)}/managers`);
+      const response = await fetch(this.apiUrl +  `/leagues/${encodeURIComponent(league)}/managers`);
       if (response.ok) {
         const data = await response.json();
         this.leaguesTeams[league] = data.map((m: any) => m.team).filter((t: string) => t);
