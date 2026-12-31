@@ -19,6 +19,16 @@
           <div>
             <h3>{{ team.manager.team || team.manager.name }}</h3>
             <p>Managed by {{ team.manager.name }}</p>
+            @if (team.stadiums.length) {
+              <p class="stadium">
+                Stadium:
+                @for (stadium of team.stadiums; track stadium.id; let last = $last) {
+                  {{ stadium.name }}@if (!last) {, }
+                }
+              </p>
+            } @else if (leagueSeason.selectedLeague().toLowerCase() === 'main') {
+              <p class="stadium">Stadium: none yet</p>
+            }
           </div>
           <a [routerLink]="['/teams', team.manager.id]">Open roster</a>
         </div>

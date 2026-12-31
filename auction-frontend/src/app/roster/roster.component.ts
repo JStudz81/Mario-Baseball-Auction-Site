@@ -70,14 +70,18 @@ export class RosterComponent {
 
   lockedPlayers = computed(() =>
     this.rosterPlayers()
-      .filter((player) => player.locked)
+      .filter((player) => player.locked && player.kind !== 'stadium')
       .slice()
       .sort((a, b) => (a.batting_order || 999) - (b.batting_order || 999) || a.name.localeCompare(b.name))
   );
 
+  stadiums = computed(() =>
+    this.rosterPlayers().filter((player) => player.kind === 'stadium' && player.locked)
+  );
+
   livePlayers = computed(() => this.rosterPlayers().filter((player) => !player.locked));
 
-  rosterSize = computed(() => this.rosterPlayers().length);
+  rosterSize = computed(() => this.rosterPlayers().filter((player) => player.kind !== 'stadium').length);
 
   spent = computed(() =>
     this.rosterPlayers().reduce((sum, player) => sum + (Number(player.amount) || 0), 0)

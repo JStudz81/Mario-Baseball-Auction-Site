@@ -73,10 +73,10 @@ export class ScheduleComponent {
           return;
         }
         if (!this.weekInitialized) {
-          this.selectedWeek.set(weeks[0].week);
+          this.selectedWeek.set(schedule.current_week || weeks[0].week);
           this.weekInitialized = true;
         } else if (this.selectedWeek() && !weeks.some((week) => week.week === this.selectedWeek())) {
-          this.selectedWeek.set(weeks[0].week);
+          this.selectedWeek.set(schedule.current_week || weeks[0].week);
         }
       },
       error: () => {
@@ -110,7 +110,7 @@ export class ScheduleComponent {
     ).subscribe({
       next: (schedule) => {
         this.schedule.set(schedule);
-        this.selectedWeek.set(schedule.weeks[0]?.week || 0);
+        this.selectedWeek.set(schedule.current_week || schedule.weeks[0]?.week || 0);
         this.weekInitialized = true;
         this.generating.set(false);
         this.actionSuccess.set('Schedule generated.');

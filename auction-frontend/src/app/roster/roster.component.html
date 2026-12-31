@@ -85,6 +85,32 @@
       <p class="board-message">This team does not currently hold any players.</p>
     }
 
+    @if (stadiums().length) {
+      <section class="panel stadium-panel">
+        <div class="panel-head">
+          <h3>Stadium</h3>
+          <p>Home park for this team. Stadiums stay out of the batting order and field.</p>
+        </div>
+        <div class="live-list">
+          @for (stadium of stadiums(); track stadium.id) {
+            <article class="live-card">
+              <div class="token-photo">
+                @if (stadium.image) {
+                  <img [src]="stadium.image" [alt]="stadium.name" />
+                } @else {
+                  <span>{{ stadium.code }}</span>
+                }
+              </div>
+              <div class="token-copy">
+                <strong>{{ stadium.name }}</strong>
+                <span>{{ stadium.amount | currency:'USD':'symbol':'1.0-0' }}</span>
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+    }
+
     @if (lockedPlayers().length) {
       <div class="lineup-board">
         <section class="panel batting-panel">

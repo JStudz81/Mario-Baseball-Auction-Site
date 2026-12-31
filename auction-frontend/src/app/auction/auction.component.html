@@ -32,7 +32,10 @@
         <p class="budget-heading">On the block</p>
         @if (auctionState()?.nominated_player; as nominated) {
           <p class="nominated-name">{{ nominated.name }}</p>
-          <p class="timer">{{ remainingSeconds() }}s left</p>
+          <p class="timer">{{ remainingClock() }} left</p>
+          @if (bidCooldownMs() > 0) {
+            <p class="user-note">Wait 1 second before the next bid</p>
+          }
         } @else {
           <p class="user-note">Waiting for the next nomination</p>
         }
@@ -98,6 +101,9 @@
           <div class="player-body">
             <p class="player-code">{{ player.code }}</p>
             <h3 class="player-name">{{ player.name }}</h3>
+            @if (isStadium(player)) {
+              <span class="badge badge-stadium">Stadium</span>
+            }
 
             @if (player.locked) {
               <div class="player-meta">
@@ -162,6 +168,9 @@
       <div>
         <p class="eyebrow" id="dialog-code">{{ selectedPlayer()?.code }}</p>
         <h2 class="dialog-name">{{ selectedPlayer()?.name }}</h2>
+        @if (isStadium(selectedPlayer())) {
+          <span class="badge badge-stadium">Stadium</span>
+        }
       </div>
     </div>
 
@@ -200,8 +209,8 @@
 
     <div class="dialog-actions">
       <button type="button" id="dialog-cancel" class="btn ghost" (click)="cancelBid()">Cancel</button>
-      <button type="submit" id="dialog-submit" class="btn solid" [disabled]="bidding()">
-        {{ bidding() ? 'Saving...' : 'Place Bid' }}
+      <button type="submit" id="dialog-submit" class="btn solid" [disabled]="bidding() || bidCooldownMs() > 0">
+        {{ bidding() ? 'Saving...' : (bidCooldownMs() > 0 ? 'Wait...' : 'Place Bid') }}
       </button>
     </div>
   </form>

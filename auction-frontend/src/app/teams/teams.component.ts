@@ -8,6 +8,7 @@ import { RealtimeService } from '../services/realtime.service';
 interface TeamCard {
   manager: Manager;
   players: Player[];
+  stadiums: Player[];
 }
 
 @Component({
@@ -51,7 +52,12 @@ export class TeamsComponent {
         for (const manager of managers) {
           this.dataService.getRoster(league, season, manager.name).subscribe({
             next: (result) => {
-              cards.push({ manager, players: result.players || [] });
+              const roster = result.players || [];
+              cards.push({
+                manager,
+                players: roster.filter((player) => player.kind !== 'stadium'),
+                stadiums: roster.filter((player) => player.kind === 'stadium' && player.locked),
+              });
               remaining -= 1;
               if (remaining === 0) {
                 this.teams.set(cards.sort((a, b) => (a.manager.team || a.manager.name).localeCompare(b.manager.team || b.manager.name)));

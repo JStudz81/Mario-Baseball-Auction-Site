@@ -18,6 +18,9 @@
         <button type="button" class="result-toggle" (click)="toggle(player)">
           <div>
             <h3>{{ player.name }}</h3>
+            @if (player.kind === 'stadium') {
+              <p>Stadium</p>
+            }
             <p>
               @if (player.locked) {
                 Won by {{ player.bidder }} for {{ player.winning_amount | currency:'USD':'symbol':'1.0-0' }}

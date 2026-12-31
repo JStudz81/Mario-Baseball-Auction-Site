@@ -44,6 +44,39 @@
 
   <section class="panel">
     <div class="panel-head">
+      <h3>
+        @if (summary()?.schedule?.current_week) {
+          Week {{ summary()?.schedule?.current_week }} matchups
+        } @else {
+          This week’s matchups
+        }
+      </h3>
+      <p>Current week for this league and season. Scores appear once they are recorded.</p>
+    </div>
+
+    @if (!summary()?.schedule?.generated) {
+      <p class="empty">No schedule has been generated for this league and season yet.</p>
+    } @else if ((summary()?.schedule?.games || []).length === 0) {
+      <p class="empty">No games are listed for the current week.</p>
+    } @else {
+      <ul class="matchup-list">
+        @for (game of summary()?.schedule?.games || []; track game.id) {
+          <li>
+            <span>{{ game.away.team || game.away.name }}</span>
+            <span class="at">at</span>
+            <span>{{ game.home.team || game.home.name }}</span>
+            @if (game.home_score != null && game.away_score != null) {
+              <span class="score">{{ game.away_score }}–{{ game.home_score }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+    <a routerLink="/schedule" class="panel-link">Open full schedule</a>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
       <h3>Recent trades</h3>
       <p>Trades update rosters and do not rewrite auction results.</p>
     </div>

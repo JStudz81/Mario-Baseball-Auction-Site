@@ -24,6 +24,7 @@ export interface Player {
   source?: string | null;
   holder?: string | null;
   history?: BidHistoryItem[];
+  kind?: 'character' | 'stadium' | string;
 }
 
 export interface BidHistoryItem {
@@ -70,6 +71,8 @@ export interface AuctionState {
   nomination_ends_at: number | null;
   remaining_ms: number;
   nominated_player: Player | null;
+  last_bid_at: number | null;
+  bid_cooldown_remaining_ms: number;
   sold_count: number;
   remaining_count: number;
   player_count: number;
@@ -104,6 +107,11 @@ export interface HomeSummary {
     remaining: number;
     roster_count: number;
   } | null;
+  schedule: {
+    generated: boolean;
+    current_week: number | null;
+    games: ScheduleGame[];
+  };
 }
 
 export interface RosterResponse {
@@ -140,6 +148,7 @@ export interface LeagueSchedule {
   team_count: number;
   manager_count: number;
   generated: boolean;
+  current_week: number | null;
   weeks: ScheduleWeek[];
 }
 
@@ -276,7 +285,7 @@ export class DataService {
     });
   }
 
-  nominatePlayer(playerId: string | number, leagueId: string, seasonId: string, seconds = 30): Observable<AuctionState> {
+  nominatePlayer(playerId: string | number, leagueId: string, seasonId: string, seconds = 120): Observable<AuctionState> {
     return this.http.post<AuctionState>(`${this.apiUrl}/api/auction/nominate`, {
       player_id: playerId,
       league_id: leagueId,
@@ -339,6 +348,7 @@ export class DataService {
       winning_amount: player.winning_amount == null ? null : Number(player.winning_amount),
       is_captain: Boolean(player.is_captain),
       batting_order: player.batting_order == null ? null : Number(player.batting_order),
+      kind: player.kind === 'stadium' ? 'stadium' : 'character',
     };
   }
 }

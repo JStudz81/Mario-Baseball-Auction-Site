@@ -19,8 +19,13 @@ h2, h3 {
   margin: 0.2rem 0;
 }
 
-.page-head p, .team-head p, .empty, .meta {
+.page-head p, .team-head p, .empty, .meta, .stadium {
   color: #5c4e47;
+}
+
+.stadium {
+  margin: 0.35rem 0 0;
+  font-weight: 800;
 }
 
 .team-grid {

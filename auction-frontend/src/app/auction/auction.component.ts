@@ -24,6 +24,7 @@ export class AuctionComponent {
   budget = signal<BudgetItem[]>([]);
   auctionState = signal<AuctionState | null>(null);
   remainingMs = signal(0);
+  bidCooldownMs = signal(0);
   selectedPlayerId = signal<string | number | undefined>(undefined);
   selectedPlayer = computed(() => {
     const selectedId = this.selectedPlayerId();
@@ -102,9 +103,11 @@ export class AuctionComponent {
       const state = this.auctionState();
       if (!state?.nomination_ends_at) {
         this.remainingMs.set(0);
-        return;
+      } else {
+        this.remainingMs.set(Math.max(0, state.nomination_ends_at - Date.now()));
       }
-      this.remainingMs.set(Math.max(0, state.nomination_ends_at - Date.now()));
+      const lastBidAt = state?.last_bid_at;
+      this.bidCooldownMs.set(lastBidAt ? Math.max(0, lastBidAt + 1000 - Date.now()) : 0);
     }, 250);
   }
 
@@ -114,6 +117,17 @@ export class AuctionComponent {
 
   remainingSeconds(): number {
     return Math.ceil(this.remainingMs() / 1000);
+  }
+
+  remainingClock(): string {
+    const total = this.remainingSeconds();
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  isStadium(player: Player | null | undefined): boolean {
+    return player?.kind === 'stadium';
   }
 
   reloadAll(): void {
@@ -156,6 +170,7 @@ export class AuctionComponent {
       next: (state) => {
         this.auctionState.set(state);
         this.remainingMs.set(state.remaining_ms || 0);
+        this.bidCooldownMs.set(state.bid_cooldown_remaining_ms || 0);
       },
     });
   }

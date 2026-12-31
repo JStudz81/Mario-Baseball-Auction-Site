@@ -3,6 +3,7 @@ const {
   generateRegularSeasonSchedule,
   countGamesByManager,
   regularSeasonGames,
+  currentWeekFromSchedule,
 } = require('./schedule');
 
 const managers = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, name: id }));
@@ -62,5 +63,30 @@ assert.strictEqual(thirteenPairs.filter((count) => count === 3).length, 9);
 assert.strictEqual(thirteenPairs.filter((count) => count === 2).length, 6);
 
 assert.throws(() => generateRegularSeasonSchedule(managers.slice(0, 5), 10));
+
+assert.strictEqual(currentWeekFromSchedule([]), null);
+assert.strictEqual(
+  currentWeekFromSchedule([
+    { week: 1, games: [{ home_score: null, away_score: null }] },
+    { week: 2, games: [{ home_score: null, away_score: null }] },
+  ]),
+  1,
+  'unscored weeks should keep week 1 current'
+);
+assert.strictEqual(
+  currentWeekFromSchedule([
+    { week: 1, games: [{ home_score: 3, away_score: 1 }] },
+    { week: 2, games: [{ home_score: null, away_score: null }] },
+  ]),
+  2
+);
+assert.strictEqual(
+  currentWeekFromSchedule([
+    { week: 1, games: [{ home_score: 3, away_score: 1 }] },
+    { week: 2, games: [{ home_score: 2, away_score: 4 }] },
+  ]),
+  2,
+  'a fully scored season should stay on the last week'
+);
 
 console.log('schedule tests passed');

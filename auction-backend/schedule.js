@@ -83,10 +83,21 @@ function countGamesByManager(weeks) {
   return counts;
 }
 
+function currentWeekFromSchedule(weeks) {
+  if (!Array.isArray(weeks) || weeks.length === 0) {
+    return null;
+  }
+  const unfinished = weeks.find((week) =>
+    (week.games || []).some((game) => game.home_score == null || game.away_score == null)
+  );
+  return unfinished ? unfinished.week : weeks[weeks.length - 1].week;
+}
+
 module.exports = {
   TEAM_COUNT,
   PLAYOFF_TEAMS,
   regularSeasonGames,
   generateRegularSeasonSchedule,
   countGamesByManager,
+  currentWeekFromSchedule,
 };

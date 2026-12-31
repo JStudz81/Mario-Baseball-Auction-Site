@@ -1,16 +1,21 @@
 // database.js
 const sqlite3 = require('sqlite3').verbose();
-const { PLAYERS: players, BUDGET: budget, PATCHES: patches, LEAGUES: leagues } = require('./data.js');
+const { PLAYERS: players, STADIUMS: stadiums, BUDGET: budget, PATCHES: patches, LEAGUES: leagues } = require('./data.js');
 const {
   TEAM_COUNT,
   PLAYOFF_TEAMS,
   regularSeasonGames,
   generateRegularSeasonSchedule,
+  currentWeekFromSchedule,
 } = require('./schedule');
+const {
+  NOMINATION_SECONDS,
+  nextNominationEndsAt,
+  isBidLockedOut,
+  bidCooldownRemainingMs,
+} = require('./auction-timer');
 
 const DEFAULT_SEASON_ID = '2027';
-const NOMINATION_SECONDS = 30;
-const NOMINATION_EXTENSION_SECONDS = 15;
 
 let db;
 
@@ -96,6 +101,7 @@ async function initDB() {
   await ensureColumn('bids', 'season_id', `TEXT NOT NULL DEFAULT '${DEFAULT_SEASON_ID}'`);
 
   await run('CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, code TEXT, name TEXT, image TEXT)');
+  await ensureColumn('players', 'kind', "TEXT NOT NULL DEFAULT 'character'");
   await run('CREATE TABLE IF NOT EXISTS patches (player_id TEXT, patch_description TEXT)');
   await run('CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, label TEXT)');
   await run('CREATE TABLE IF NOT EXISTS seasons (id TEXT PRIMARY KEY, label TEXT NOT NULL, is_current INTEGER NOT NULL DEFAULT 0)');
@@ -111,8 +117,10 @@ async function initDB() {
     nomination_enabled INTEGER NOT NULL DEFAULT 0,
     nominated_player_id TEXT,
     nomination_ends_at INTEGER,
+    last_bid_at INTEGER,
     PRIMARY KEY (season_id, league_id)
   )`);
+  await ensureColumn('auction_sessions', 'last_bid_at', 'INTEGER');
 
   await run(`CREATE TABLE IF NOT EXISTS roster_slots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -203,8 +211,17 @@ async function initDB() {
 
   for (const player of players) {
     await run(
-      'INSERT INTO players (id, code, name, image) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
+      `INSERT INTO players (id, code, name, image, kind) VALUES (?, ?, ?, ?, 'character')
+       ON CONFLICT(id) DO UPDATE SET code = excluded.code, name = excluded.name, image = excluded.image, kind = 'character'`,
       [player.id, player.code, player.name, player.image]
+    );
+  }
+
+  for (const stadium of stadiums) {
+    await run(
+      `INSERT INTO players (id, code, name, image, kind) VALUES (?, ?, ?, ?, 'stadium')
+       ON CONFLICT(id) DO UPDATE SET code = excluded.code, name = excluded.name, image = excluded.image, kind = 'stadium'`,
+      [stadium.id, stadium.code, stadium.name, stadium.image]
     );
   }
 
@@ -405,7 +422,22 @@ function mapPlayerRow(row) {
     is_captain: Boolean(row.is_captain),
     batting_order: row.batting_order == null ? null : Number(row.batting_order),
     source: row.source || null,
+    kind: row.kind === 'stadium' ? 'stadium' : 'character',
   };
+}
+
+function isStadium(player) {
+  return player?.kind === 'stadium';
+}
+
+function isMainLeague(leagueId) {
+  return String(leagueId || '').toLowerCase() === 'main';
+}
+
+function assertStadiumAllowed(player, league) {
+  if (isStadium(player) && !isMainLeague(league)) {
+    throw new BidError('Stadiums are only auctioned in Main', 400);
+  }
 }
 
 const FIELD_POSITIONS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
@@ -438,9 +470,11 @@ function normalizeFieldPosition(value) {
 
 async function nextBattingOrder(league, season, managerId) {
   const row = await get(
-    `SELECT COALESCE(MAX(batting_order), 0) AS max_order
-     FROM roster_slots
-     WHERE league_id = ? AND season_id = ? AND manager_id = ?`,
+    `SELECT COALESCE(MAX(r.batting_order), 0) AS max_order
+     FROM roster_slots r
+     JOIN players p ON p.id = r.player_id
+     WHERE r.league_id = ? AND r.season_id = ? AND r.manager_id = ?
+       AND COALESCE(p.kind, 'character') != 'stadium'`,
     [league, season, managerId]
   );
   return (Number(row?.max_order) || 0) + 1;
@@ -448,9 +482,12 @@ async function nextBattingOrder(league, season, managerId) {
 
 async function compactBattingOrders(league, season, managerId) {
   const slots = await all(
-    `SELECT id, batting_order FROM roster_slots
-     WHERE league_id = ? AND season_id = ? AND manager_id = ?
-     ORDER BY CASE WHEN batting_order IS NULL THEN 1 ELSE 0 END, batting_order, id`,
+    `SELECT r.id, r.batting_order
+     FROM roster_slots r
+     JOIN players p ON p.id = r.player_id
+     WHERE r.league_id = ? AND r.season_id = ? AND r.manager_id = ?
+       AND COALESCE(p.kind, 'character') != 'stadium'
+     ORDER BY CASE WHEN r.batting_order IS NULL THEN 1 ELSE 0 END, r.batting_order, r.id`,
     [league, season, managerId]
   );
   const alreadyCompact = slots.every((slot, index) => Number(slot.batting_order) === index + 1);
@@ -466,7 +503,7 @@ async function getPlayersForLeague(league_id = 'Main', season_id = DEFAULT_SEASO
   const league = normalizeLeagueId(league_id);
   const season = normalizeSeasonId(season_id);
   const rows = await all(
-    `SELECT p.id, p.code, p.name, p.image,
+    `SELECT p.id, p.code, p.name, p.image, p.kind,
             b.bidder AS bidder,
             COALESCE(b.amount, 0) AS amount,
             CASE WHEN r.player_id IS NOT NULL THEN 1 ELSE 0 END AS locked,
@@ -487,8 +524,9 @@ async function getPlayersForLeague(league_id = 'Main', season_id = DEFAULT_SEASO
      LEFT JOIN roster_slots r
        ON r.player_id = p.id AND r.league_id = ? AND r.season_id = ?
      LEFT JOIN managers m ON m.id = r.manager_id
-     ORDER BY p.name`,
-    [league, season, league, season]
+     WHERE COALESCE(p.kind, 'character') != 'stadium' OR lower(?) = 'main'
+     ORDER BY CASE WHEN COALESCE(p.kind, 'character') = 'stadium' THEN 1 ELSE 0 END, p.name`,
+    [league, season, league, season, league]
   );
   return rows.map(mapPlayerRow);
 }
@@ -553,6 +591,11 @@ async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 
   if (!player) {
     throw new BidError('Player not found', 404);
   }
+  assertStadiumAllowed(player, league);
+
+  if (isBidLockedOut(session.last_bid_at)) {
+    throw new BidError('Wait 1 second before placing another bid', 429);
+  }
 
   const locked = await get(
     'SELECT player_id FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
@@ -606,16 +649,17 @@ async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 
   }
 
   const bid = await createBid(playerId, bidder, amount, league, season);
+  const now = Date.now();
+  const nextEndsAt = session.nomination_enabled && session.nominated_player_id === playerId
+    ? nextNominationEndsAt(session.nomination_ends_at, now)
+    : session.nomination_ends_at;
 
-  if (session.nomination_enabled && session.nominated_player_id === playerId) {
-    const nextEndsAt = Date.now() + NOMINATION_EXTENSION_SECONDS * 1000;
-    await run(
-      `UPDATE auction_sessions
-       SET nomination_ends_at = ?
-       WHERE season_id = ? AND league_id = ?`,
-      [nextEndsAt, season, league]
-    );
-  }
+  await run(
+    `UPDATE auction_sessions
+     SET last_bid_at = ?, nomination_ends_at = ?
+     WHERE season_id = ? AND league_id = ?`,
+    [now, nextEndsAt, season, league]
+  );
 
   return {
     bid,
@@ -674,6 +718,7 @@ async function lockPlayer({ playerId, leagueId, seasonId }) {
     if (!player) {
       throw new BidError('Player not found', 404);
     }
+    assertStadiumAllowed(player, league);
 
     const existing = await get(
       'SELECT * FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
@@ -696,7 +741,7 @@ async function lockPlayer({ playerId, leagueId, seasonId }) {
       throw new BidError('Winning manager was not found', 400);
     }
 
-    const battingOrder = await nextBattingOrder(league, season, manager.id);
+    const battingOrder = isStadium(player) ? null : await nextBattingOrder(league, season, manager.id);
     await run(
       `INSERT INTO roster_slots (season_id, league_id, manager_id, draft_manager_id, player_id, winning_amount, source, batting_order)
        VALUES (?, ?, ?, ?, ?, ?, 'draft', ?)`,
@@ -738,7 +783,7 @@ async function lockDraft({ leagueId, seasonId }) {
   }
   await run(
     `UPDATE auction_sessions
-     SET status = 'locked', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL
+     SET status = 'locked', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL, last_bid_at = NULL
      WHERE season_id = ? AND league_id = ?`,
     [season, league]
   );
@@ -808,6 +853,10 @@ async function setRosterRole({ leagueId, seasonId, playerId, position, isCaptain
   if (!slot) {
     throw new BidError('That player is not on a locked roster yet', 400);
   }
+  const player = await get('SELECT * FROM players WHERE id = ?', [playerId]);
+  if (isStadium(player)) {
+    throw new BidError('Stadiums cannot be assigned a position or captain role', 400);
+  }
   if (!isAdmin && slot.manager_id !== actorManagerId) {
     throw new BidError('You can only edit your own roster roles', 403);
   }
@@ -875,13 +924,17 @@ async function setRosterLineup({
   }
 
   const slots = await all(
-    'SELECT * FROM roster_slots WHERE league_id = ? AND season_id = ? AND manager_id = ?',
+    `SELECT r.*
+     FROM roster_slots r
+     JOIN players p ON p.id = r.player_id
+     WHERE r.league_id = ? AND r.season_id = ? AND r.manager_id = ?
+       AND COALESCE(p.kind, 'character') != 'stadium'`,
     [league, season, manager.id]
   );
   const slotIds = new Set(slots.map((slot) => String(slot.player_id)));
   const orderedIds = battingOrder.map((id) => String(id));
   if (orderedIds.length !== slotIds.size || orderedIds.some((id) => !slotIds.has(id)) || new Set(orderedIds).size !== orderedIds.length) {
-    throw new BidError('Batting order must include each locked player once', 400);
+    throw new BidError('Batting order must include each locked character once', 400);
   }
 
   const assignment = positions && typeof positions === 'object' ? positions : {};
@@ -1036,6 +1089,7 @@ async function nominatePlayer({ leagueId, seasonId, playerId, seconds = NOMINATI
   if (!player) {
     throw new BidError('Player not found', 404);
   }
+  assertStadiumAllowed(player, league);
   const locked = await get(
     'SELECT player_id FROM roster_slots WHERE player_id = ? AND league_id = ? AND season_id = ?',
     [playerId, league, season]
@@ -1111,6 +1165,8 @@ async function getAuctionState(leagueId, seasonId) {
     nomination_ends_at: session.nomination_ends_at,
     remaining_ms: remainingMs,
     nominated_player: nominated,
+    last_bid_at: session.last_bid_at == null ? null : Number(session.last_bid_at),
+    bid_cooldown_remaining_ms: bidCooldownRemainingMs(session.last_bid_at),
     sold_count: playersForLeague.filter((player) => player.locked).length,
     remaining_count: playersForLeague.filter((player) => !player.locked).length,
     player_count: playersForLeague.length,
@@ -1143,14 +1199,21 @@ async function getHomeSummary({ leagueId, seasonId, managerName }) {
         budget: cap,
         spent,
         remaining: cap - spent,
-        roster_count: roster.players.length,
+        roster_count: roster.players.filter((player) => player.kind !== 'stadium').length,
       };
     }
   }
+  const schedule = await getSchedule({ leagueId: league, seasonId: season });
+  const currentWeek = schedule.weeks.find((week) => week.week === schedule.current_week) || null;
   return {
     auction: state,
     trades: trades.slice(0, 8),
     manager: managerSummary,
+    schedule: {
+      generated: schedule.generated,
+      current_week: schedule.current_week,
+      games: currentWeek?.games || [],
+    },
   };
 }
 
@@ -1163,7 +1226,7 @@ async function clearBids(leagueId, seasonId) {
     await run('DELETE FROM trades WHERE league_id = ? AND season_id = ?', [league, season]);
     await run(
       `UPDATE auction_sessions
-       SET status = 'open', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL
+       SET status = 'open', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL, last_bid_at = NULL
        WHERE season_id = ? AND league_id = ?`,
       [season, league]
     );
@@ -1236,6 +1299,7 @@ async function getSchedule({ leagueId, seasonId }) {
     team_count: TEAM_COUNT,
     manager_count: managers.length,
     generated: weeks.length > 0,
+    current_week: currentWeekFromSchedule(weeks),
     weeks,
   };
 }

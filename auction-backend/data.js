@@ -57,6 +57,15 @@ const PLAYERS = [
   { id: "petey", code: "Petey", name: "Petey Piranha", image: "https://mario.wiki.gallery/images/thumb/f/ff/PeteyPiranhaSelectMSB.png/111px-PeteyPiranhaSelectMSB.png" },
 ];
 
+const STADIUMS = [
+  { id: "stadium-mario", code: "Mario", name: "Mario Stadium", image: "https://mario.wiki.gallery/images/e/e2/Mario_Stadium_Mario_Superstar_Baseball.png" },
+  { id: "stadium-peach", code: "Peach", name: "Peach Garden", image: "https://mario.wiki.gallery/images/3/38/Peach_Garden_Mario_Superstar_Baseball.png" },
+  { id: "stadium-wario", code: "Wario", name: "Wario Palace", image: "https://mario.wiki.gallery/images/1/17/Wario_Palace.png" },
+  { id: "stadium-yoshi", code: "Yoshi", name: "Yoshi Park", image: "https://mario.wiki.gallery/images/2/24/Yoshi_Park.png" },
+  { id: "stadium-dk", code: "DK", name: "Donkey Kong Jungle", image: "https://mario.wiki.gallery/images/d/d8/Donkey_Kong_Jungle_1.png" },
+  { id: "stadium-bowser", code: "Bowser", name: "Bowser Castle", image: "https://mario.wiki.gallery/images/b/b3/Bowser_Castle_MSB.png" },
+];
+
 const PATCHES = {
   "toad-y": "Added the Magical Catch ability",
   "toad-g": "Added the Super Catch ability",
@@ -105,4 +114,4 @@ const LEAGUES = [
 ];
 
 
-module.exports = { PLAYERS, BUDGET, PATCHES, LEAGUES };
+module.exports = { PLAYERS, STADIUMS, BUDGET, PATCHES, LEAGUES };
