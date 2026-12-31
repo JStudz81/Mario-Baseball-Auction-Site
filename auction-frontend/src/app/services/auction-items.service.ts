@@ -1,12 +1,13 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { throwError, Observable } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 @Injectable({
   providedIn: 'root'
 })
 export class AuctionItemsService {
-  private apiUrl = '/api/auction-items';
+  private apiUrl = `${environment.apiUrl}/api/auction-items`;
 
   constructor(private http: HttpClient) {}
 

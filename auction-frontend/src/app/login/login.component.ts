@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule } from '@angular/forms';
 import { AuthService } from '../services/auth.service';
+import { environment } from '../../environments/environment';
 
 @Component({
   imports: [FormsModule, ReactiveFormsModule, CommonModule],
@@ -25,7 +26,7 @@ export class Login {
   leagues: string[] = [];
   teamsForLeagues: Record<string, string[]> = {};
 
-  private apiUrl = 'http://68.40.73.29:3000';
+  private apiUrl = environment.apiUrl;
 
   constructor(
     private authService: AuthService,

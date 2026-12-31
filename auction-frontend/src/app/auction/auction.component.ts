@@ -2,6 +2,7 @@ import { Component, signal, computed, untracked, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../data-manager.service';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 
 
 import type { Manager, Player, BudgetItem, League } from '../data-manager.service';
@@ -23,7 +24,14 @@ export class AuctionComponent {
   budget = signal<BudgetItem[]>([]);
   leagues = signal<League[]>([]);
   selectedLeague = signal('Main');
-  selectedPlayer = signal<Player | undefined>(undefined);
+  selectedPlayerId = signal<string | number | undefined>(undefined);
+  selectedPlayer = computed(() => {
+    const selectedId = this.selectedPlayerId();
+    if (selectedId === undefined || selectedId === null || selectedId === '') {
+      return undefined;
+    }
+    return this.players().find((player) => String(player.id) === String(selectedId));
+  });
   bidAmount = signal(1);
   bidError = signal('');
   loadError = signal('');
@@ -52,14 +60,28 @@ export class AuctionComponent {
   constructor(
     private dataService: DataService, 
     private authService: AuthService,
-    private realtimeService: RealtimeService
+    private realtimeService: RealtimeService,
+    private router: Router
   ) {
     effect(() => {
-    if (this.realtimeService.revision() === 0) {
-      return;
-    }
-    untracked(() => this.loadPlayers());
-  });
+      if (this.realtimeService.revision() === 0) {
+        return;
+      }
+      untracked(() => this.loadPlayers());
+    });
+
+    effect(() => {
+      const player = this.selectedPlayer();
+      if (!player) {
+        return;
+      }
+      const minimum = this.minimumBid(player);
+      untracked(() => {
+        if ((Number(this.bidAmount()) || 0) < minimum) {
+          this.bidAmount.set(minimum);
+        }
+      });
+    });
   }
 
   ngOnInit(): void {
@@ -141,7 +163,7 @@ export class AuctionComponent {
   }
 
   showBidDialog(player: Player): void {
-    this.selectedPlayer.set(player);
+    this.selectedPlayerId.set(player.id);
     this.bidAmount.set(this.minimumBid(player));
     this.bidError.set('');
     const dialog = document.getElementById('bid-dialog') as HTMLDialogElement | null;
@@ -210,10 +232,14 @@ export class AuctionComponent {
     this.searchQuery.set(value);
   }
 
+  navigateToRoster(): void {
+    this.router.navigate(['/roster']);
+  }
+
   cancelBid(): void {
     const dialog = document.getElementById('bid-dialog') as HTMLDialogElement | null;
     dialog?.close();
-    this.selectedPlayer.set(undefined);
+    this.selectedPlayerId.set(undefined);
     this.bidError.set('');
     this.bidding.set(false);
   }

@@ -4,11 +4,21 @@ This project was generated using [Angular CLI](https://github.com/angular/angula
 
 ## Development server
 
-To start a local development server, run:
+To start a local development server against `http://localhost:3000`, run:
 
 ```bash
-ng serve
+npm start
 ```
+
+To point the same UI at the production API (`http://68.40.73.29:3000`):
+
+```bash
+npm run start:prod
+```
+
+API hosts live in `src/environments/`:
+- `environment.local.ts` — local profile (`ng serve --configuration local`)
+- `environment.ts` — prod profile (`ng build --configuration prod`)
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
@@ -31,10 +41,10 @@ ng generate --help
 To build the project run:
 
 ```bash
-ng build
+npm run build:prod
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed and uses the prod API host. Use `npm run build:local` when you need a local-API build.
 
 ## Running unit tests
 

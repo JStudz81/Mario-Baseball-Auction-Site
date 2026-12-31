@@ -82,6 +82,23 @@
   font-style: italic;
 }
 
+.roster-link {
+  width: 100%;
+  margin: 0.85rem 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #c4553a;
+  border-radius: 8px;
+  background: #fff;
+  color: #c4553a;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.roster-link:hover {
+  background: #fbece8;
+}
+
 .field {
   display: flex;
   flex-direction: column;

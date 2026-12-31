@@ -3,6 +3,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, BehaviorSubject, tap, map } from 'rxjs';
 import { AuthService } from './services/auth.service';
+import { environment } from '../environments/environment';
 
 export interface Player {
   id: string | number;
@@ -57,7 +58,7 @@ export class DataService {
     { id: 8, name: "Bowser", code: "BOWSER", number: 8, image: "", bidder: null, amount: 0 },
   ];
 
-  private apiUrl = 'http://68.40.73.29:3000';
+  private apiUrl = environment.apiUrl;
 
   private playersSubject = new BehaviorSubject<Player[]>(this.mockPlayers); // Load mock data by default
   private budgetSubject = new BehaviorSubject<BudgetItem[]>([]);

@@ -10,20 +10,23 @@ body {
   color: #333;
 }
 
-app-root:has(app-auction) {
+app-root:has(app-auction),
+app-root:has(app-roster) {
   display: flex;
   flex-direction: column;
   height: 100dvh;
   overflow: hidden;
 }
 
-app-auction {
+app-auction,
+app-roster {
   flex: 1 1 auto;
   min-height: 0;
 }
 
 @media (max-width: 800px) {
-  app-root:has(app-auction) {
+  app-root:has(app-auction),
+  app-root:has(app-roster) {
     height: auto;
     overflow: visible;
   }

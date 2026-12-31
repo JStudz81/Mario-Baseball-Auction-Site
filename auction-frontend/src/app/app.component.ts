@@ -22,6 +22,8 @@ import { DataService } from './data-manager.service';
       </div>
       <nav class="league-tabs" id="league-tabs" aria-label="Leagues"></nav>
       <div class="header-actions">
+        <button type="button" id="roster-btn" class="btn ghost" (click)="navigateToRoster()">Roster</button>
+        <button type="button" id="auction-btn" class="btn ghost" (click)="navigateToAuction()">Auction</button>
         <button type="button" id="sign-in-btn" class="btn solid" (click)="navigateToLogin()">Sign In</button>
         <button type="button" id="undo-btn" class="btn ghost" disabled>Undo</button>
         <button type="button" id="export-btn" class="btn ghost">Export</button>
@@ -36,6 +38,14 @@ import { DataService } from './data-manager.service';
 export class AppComponent {
   navigateToLogin(): void {
     this.router.navigate(['/login']);
+  }
+
+  navigateToAuction(): void {
+    this.router.navigate(['/auction']);
+  }
+
+  navigateToRoster(): void {
+    this.router.navigate(['/roster']);
   }
 
   constructor(private router: Router, private bidService: BidService, private dataService: DataService){

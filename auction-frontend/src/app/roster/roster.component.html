@@ -1,0 +1,114 @@
+<div class="layout">
+  <aside class="sidebar">
+    <h2 class="sidebar-title">Team Roster</h2>
+
+    @if (currentUser()) {
+      <div class="user-info">
+        <p class="user-label">Logged in as:</p>
+        <span class="user-name">{{ currentUser()?.username }}</span>
+        <span class="user-team">{{ currentUser()?.team }}</span>
+        <span class="user-league">{{ currentUser()?.league }}</span>
+      </div>
+    } @else {
+      <div class="user-info">
+        <p class="user-label">Viewing as guest</p>
+        <p class="user-note">Sign in to jump to your own team</p>
+      </div>
+    }
+
+    <button type="button" class="auction-link" (click)="navigateToAuction()">Back to auction</button>
+
+    <label class="field" for="league-select">
+      <span class="field-label">League</span>
+      <select
+        id="league-select"
+        [ngModel]="selectedLeague()"
+        (ngModelChange)="selectLeague($event)"
+      >
+        @for (league of leagues(); track league.id) {
+          <option [value]="league.id">{{ league.label }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field" for="team-select">
+      <span class="field-label">Team</span>
+      <select
+        id="team-select"
+        [ngModel]="selectedManagerName()"
+        (ngModelChange)="selectManager($event)"
+        [disabled]="!managersInLeague().length"
+      >
+        @for (manager of managersInLeague(); track manager.id) {
+          <option [value]="manager.name">{{ manager.team || manager.name }}</option>
+        }
+      </select>
+    </label>
+
+    <p class="budget-heading">Team summary</p>
+    <ul class="budget-list">
+      <li class="budget-row">
+        <span class="budget-name">Players held</span>
+        <span class="budget-left">{{ rosterSize() }}</span>
+      </li>
+      <li class="budget-row">
+        <span class="budget-name">Spent</span>
+        <span class="budget-figures">
+          <span class="budget-left">{{ spent() | currency:'USD':'symbol':'1.0-0' }}</span>
+        </span>
+      </li>
+      <li class="budget-row">
+        <span class="budget-name">Budget left</span>
+        <span class="budget-figures">
+          <span class="budget-left">{{ remaining() | currency:'USD':'symbol':'1.0-0' }}</span>
+          <span class="budget-cap">of {{ cap() | currency:'USD':'symbol':'1.0-0' }}</span>
+        </span>
+      </li>
+    </ul>
+  </aside>
+
+  <main class="board">
+    <div class="board-header">
+      <div>
+        <p class="eyebrow">{{ selectedLeague() }}</p>
+        <h2 class="board-title">{{ selectedTeamLabel() }}</h2>
+        @if (selectedManager()) {
+          <p class="board-subtitle">Managed by {{ selectedManager()?.name }}</p>
+        }
+      </div>
+      <p class="live-note">Holdings are live. A player stays on this roster only while this team has the highest bid.</p>
+    </div>
+
+    @if (loadError()) {
+      <p class="bid-error board-message">{{ loadError() }}</p>
+    }
+    @if (!loadError() && managersLoaded() && managersInLeague().length === 0) {
+      <p class="board-message">No teams are registered in this league yet.</p>
+    }
+    @if (!loadError() && playersLoaded() && managersInLeague().length > 0 && rosterPlayers().length === 0) {
+      <p class="board-message">This team does not currently hold any players.</p>
+    }
+
+    <div class="player-grid">
+      @for (player of rosterPlayers(); track player.id) {
+        <article class="player-card">
+          <div class="player-photo-frame">
+            @if (player.image) {
+              <img class="player-photo" [src]="player.image" [alt]="player.name" />
+            } @else {
+              <div class="player-photo player-photo--empty" aria-hidden="true">{{ player.code }}</div>
+            }
+          </div>
+
+          <div class="player-body">
+            <p class="player-code">{{ player.code }}</p>
+            <h3 class="player-name">{{ player.name }}</h3>
+            <div class="player-meta">
+              <span class="badge badge-amount">{{ player.amount | currency:'USD':'symbol':'1.0-0' }}</span>
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+  </main>
+</div>
