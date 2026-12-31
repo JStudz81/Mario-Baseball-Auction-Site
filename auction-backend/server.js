@@ -5,7 +5,7 @@ const {
   getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster, setRosterRole, setRosterLineup, recordTrade,
   getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination, getExpiredNominations,
   resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason, ensureBudgetForManager,
-  DEFAULT_SEASON_ID,
+  getSchedule, generateLeagueSchedule, DEFAULT_SEASON_ID,
 } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
@@ -392,6 +392,30 @@ app.get('/api/trades', async (req, res) => {
     res.json(await getTrades(leagueFrom(req), seasonFrom(req)));
   } catch (error) {
     sendError(res, error, 'Server error fetching trades');
+  }
+});
+
+app.get('/api/schedule', async (req, res) => {
+  try {
+    res.json(await getSchedule({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    }));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching schedule');
+  }
+});
+
+app.post('/api/schedule/generate', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const schedule = await generateLeagueSchedule({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    });
+    emitSync({ reason: 'schedule', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(schedule);
+  } catch (error) {
+    sendError(res, error, 'Server error generating schedule');
   }
 });
 

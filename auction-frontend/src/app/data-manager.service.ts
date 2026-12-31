@@ -111,6 +111,38 @@ export interface RosterResponse {
   players: Player[];
 }
 
+export interface ScheduleTeam {
+  id: string;
+  name: string;
+  team?: string | null;
+  color?: string | null;
+}
+
+export interface ScheduleGame {
+  id: number;
+  week: number;
+  home: ScheduleTeam;
+  away: ScheduleTeam;
+  home_score: number | null;
+  away_score: number | null;
+}
+
+export interface ScheduleWeek {
+  week: number;
+  games: ScheduleGame[];
+}
+
+export interface LeagueSchedule {
+  league_id: string;
+  season_id: string;
+  regular_season_games: number;
+  playoff_teams: number;
+  team_count: number;
+  manager_count: number;
+  generated: boolean;
+  weeks: ScheduleWeek[];
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -197,6 +229,17 @@ export class DataService {
 
   getTrades(leagueId: string, seasonId: string): Observable<Trade[]> {
     return this.http.get<Trade[]>(`${this.apiUrl}/api/trades?${this.scope(leagueId, seasonId)}`);
+  }
+
+  getSchedule(leagueId: string, seasonId: string): Observable<LeagueSchedule> {
+    return this.http.get<LeagueSchedule>(`${this.apiUrl}/api/schedule?${this.scope(leagueId, seasonId)}`);
+  }
+
+  generateSchedule(leagueId: string, seasonId: string): Observable<LeagueSchedule> {
+    return this.http.post<LeagueSchedule>(`${this.apiUrl}/api/schedule/generate?${this.scope(leagueId, seasonId)}`, {
+      league_id: leagueId,
+      season_id: seasonId,
+    });
   }
 
   recordTrade(payload: {

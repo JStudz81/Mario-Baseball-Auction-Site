@@ -1,0 +1,86 @@
+<div class="page">
+  <header class="page-head">
+    <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
+    <h2>Schedule</h2>
+    @if (schedule(); as current) {
+      <p>
+        {{ current.regular_season_games }}-game regular season ·
+        {{ current.team_count }} managers ·
+        Top {{ current.playoff_teams }} make the playoffs
+      </p>
+    }
+  </header>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+
+  @if (currentUser()?.is_admin) {
+    <section class="admin-bar">
+      <div>
+        <h3>{{ schedule()?.generated ? 'Regenerate schedule' : 'Generate schedule' }}</h3>
+        <p>
+          Builds weekly matchups from this league’s six managers.
+          Main plays 13 games; other leagues play 10.
+        </p>
+      </div>
+      <button type="button" (click)="generateSchedule()" [disabled]="generating()">
+        {{ generating() ? 'Generating…' : (schedule()?.generated ? 'Regenerate' : 'Generate') }}
+      </button>
+    </section>
+    @if (actionError()) {
+      <p class="error">{{ actionError() }}</p>
+    }
+    @if (actionSuccess()) {
+      <p class="success">{{ actionSuccess() }}</p>
+    }
+  }
+
+  @if (loaded() && schedule() && !schedule()?.generated) {
+    <p class="empty">
+      No schedule has been generated for this league and season yet.
+      @if (schedule(); as current) {
+        @if (current.manager_count !== current.team_count) {
+          This league currently has {{ current.manager_count }} of {{ current.team_count }} managers.
+        }
+      }
+    </p>
+  }
+
+  @if (schedule()?.generated) {
+    <div class="toolbar">
+      <label>
+        Week
+        <select
+          [ngModel]="selectedWeek()"
+          (ngModelChange)="selectedWeek.set(+$event)"
+        >
+          <option [ngValue]="0">All weeks</option>
+          @for (week of schedule()?.weeks || []; track week.week) {
+            <option [ngValue]="week.week">Week {{ week.week }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="weeks">
+      @for (week of visibleWeeks(); track week.week) {
+        <section class="week-card">
+          <h3>Week {{ week.week }}</h3>
+          <ul>
+            @for (game of week.games; track game.id) {
+              <li>
+                <span class="team">{{ teamLabel(game.away) }}</span>
+                <span class="at">at</span>
+                <span class="team home">{{ teamLabel(game.home) }}</span>
+                @if (game.home_score != null && game.away_score != null) {
+                  <span class="score">{{ game.away_score }}–{{ game.home_score }}</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+  }
+</div>

@@ -1,6 +1,12 @@
 // database.js
 const sqlite3 = require('sqlite3').verbose();
 const { PLAYERS: players, BUDGET: budget, PATCHES: patches, LEAGUES: leagues } = require('./data.js');
+const {
+  TEAM_COUNT,
+  PLAYOFF_TEAMS,
+  regularSeasonGames,
+  generateRegularSeasonSchedule,
+} = require('./schedule');
 
 const DEFAULT_SEASON_ID = '2027';
 const NOMINATION_SECONDS = 30;
@@ -153,6 +159,19 @@ async function initDB() {
     note TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
+
+  await run(`CREATE TABLE IF NOT EXISTS schedule_games (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    season_id TEXT NOT NULL,
+    league_id TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    home_manager_id TEXT NOT NULL,
+    away_manager_id TEXT NOT NULL,
+    home_score INTEGER,
+    away_score INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await run('CREATE INDEX IF NOT EXISTS idx_schedule_league_season_week ON schedule_games(league_id, season_id, week)');
 
   await run(`INSERT INTO seasons (id, label, is_current) VALUES (?, ?, 1)
     ON CONFLICT(id) DO NOTHING`, [DEFAULT_SEASON_ID, DEFAULT_SEASON_ID]);
@@ -1168,11 +1187,91 @@ async function ensureBudgetForManager(managerId, seasonId = DEFAULT_SEASON_ID) {
   );
 }
 
+function mapScheduleTeam(row, prefix) {
+  return {
+    id: row[`${prefix}_manager_id`],
+    name: row[`${prefix}_name`] || row[`${prefix}_manager_id`],
+    team: row[`${prefix}_team`] || null,
+    color: row[`${prefix}_color`] || null,
+  };
+}
+
+async function getSchedule({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const managers = await getManagersByLeague(league);
+  const rows = await all(
+    `SELECT g.*,
+            hm.name AS home_name, hm.team AS home_team, hm.color AS home_color,
+            am.name AS away_name, am.team AS away_team, am.color AS away_color
+     FROM schedule_games g
+     LEFT JOIN managers hm ON hm.id = g.home_manager_id
+     LEFT JOIN managers am ON am.id = g.away_manager_id
+     WHERE g.league_id = ? AND g.season_id = ?
+     ORDER BY g.week, g.id`,
+    [league, season]
+  );
+
+  const weeksByNumber = new Map();
+  for (const row of rows) {
+    if (!weeksByNumber.has(row.week)) {
+      weeksByNumber.set(row.week, []);
+    }
+    weeksByNumber.get(row.week).push({
+      id: row.id,
+      week: row.week,
+      home: mapScheduleTeam(row, 'home'),
+      away: mapScheduleTeam(row, 'away'),
+      home_score: row.home_score == null ? null : Number(row.home_score),
+      away_score: row.away_score == null ? null : Number(row.away_score),
+    });
+  }
+
+  const weeks = [...weeksByNumber.entries()].map(([week, games]) => ({ week, games }));
+  return {
+    league_id: league,
+    season_id: season,
+    regular_season_games: regularSeasonGames(league),
+    playoff_teams: PLAYOFF_TEAMS,
+    team_count: TEAM_COUNT,
+    manager_count: managers.length,
+    generated: weeks.length > 0,
+    weeks,
+  };
+}
+
+async function generateLeagueSchedule({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const managers = await getManagersByLeague(league);
+  if (managers.length !== TEAM_COUNT) {
+    throw new BidError(`This league needs exactly ${TEAM_COUNT} managers before a schedule can be generated. It currently has ${managers.length}.`, 400);
+  }
+
+  const gameCount = regularSeasonGames(league);
+  const weeks = generateRegularSeasonSchedule(managers, gameCount);
+
+  await withTransaction(async () => {
+    await run('DELETE FROM schedule_games WHERE league_id = ? AND season_id = ?', [league, season]);
+    for (const week of weeks) {
+      for (const game of week.games) {
+        await run(
+          `INSERT INTO schedule_games (season_id, league_id, week, home_manager_id, away_manager_id)
+           VALUES (?, ?, ?, ?, ?)`,
+          [season, league, week.week, game.home_manager_id, game.away_manager_id]
+        );
+      }
+    }
+  });
+
+  return getSchedule({ leagueId: league, seasonId: season });
+}
+
 module.exports = {
   initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague,
   clearBids, getBudgetRows, getUserById, getManagerForUser, lockPlayer, lockDraft, unlockDraft, getRoster,
   setRosterRole, setRosterLineup, recordTrade, getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination,
   getExpiredNominations, resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason,
-  ensureBudgetForManager, getAuctionSession, DEFAULT_SEASON_ID, NOMINATION_SECONDS,
+  ensureBudgetForManager, getAuctionSession, getSchedule, generateLeagueSchedule, DEFAULT_SEASON_ID, NOMINATION_SECONDS,
 };

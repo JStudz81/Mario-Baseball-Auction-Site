@@ -7,6 +7,7 @@ export const routes: Routes = [
   { path: 'roster', loadComponent: () => import('./roster/roster.component').then(m => m.RosterComponent) },
   { path: 'teams', loadComponent: () => import('./teams/teams.component').then(m => m.TeamsComponent) },
   { path: 'teams/:managerId', loadComponent: () => import('./roster/roster.component').then(m => m.RosterComponent) },
+  { path: 'schedule', loadComponent: () => import('./schedule/schedule.component').then(m => m.ScheduleComponent) },
   { path: 'results', loadComponent: () => import('./results/results.component').then(m => m.ResultsComponent) },
   { path: '', redirectTo: '/home', pathMatch: 'full' }
 ];

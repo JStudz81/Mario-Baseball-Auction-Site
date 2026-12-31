@@ -14,6 +14,7 @@ app-root:has(app-auction),
 app-root:has(app-roster),
 app-root:has(app-home),
 app-root:has(app-teams),
+app-root:has(app-schedule),
 app-root:has(app-results) {
   display: flex;
   flex-direction: column;
@@ -25,6 +26,7 @@ app-auction,
 app-roster,
 app-home,
 app-teams,
+app-schedule,
 app-results {
   flex: 1 1 auto;
   min-height: 0;
@@ -35,6 +37,7 @@ app-results {
   app-root:has(app-roster),
   app-root:has(app-home),
   app-root:has(app-teams),
+  app-root:has(app-schedule),
   app-root:has(app-results) {
     height: auto;
     overflow: visible;
