@@ -28,7 +28,7 @@ app.use(session({
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: 'http://localhost:4200', // Your Angular dev URL
+    origin: ['http://localhost:4200', 'http://68.40.73.29:4200'], // Your Angular dev URL
     methods: ['GET', 'POST']
   }
 });
