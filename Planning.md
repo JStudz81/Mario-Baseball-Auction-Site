@@ -2,29 +2,29 @@
 
 ## General
 
-- [ ] Drop down for league selection
-- [ ] Drop down for the different seasons
+- [x] Drop down for league selection
+- [x] Drop down for the different seasons
   - This will allow us to track the different seasons' results w/o pulling the info into the history tab
 
 ## Home Page
 
-- [ ] Track trades
+- [x] Track trades
   - This will not update the auction, but will update the roster page
 - [ ] Nice to have: Overview of different information like standings
-- [ ] Fix the register/login button
+- [x] Fix the register/login button
 
 ## Auction Draft
 
-- [ ] Display each baseball player
-  - Include stadiums for managers league
-- [ ] Budget displayed and decrements when bidding
+- [x] Display each baseball player
+  - [ ] Include stadiums for managers league
+- [x] Budget displayed and decrements when bidding
 - [x] Live page refresh after bids are made
-- [ ] Lock players when the bidding completes
-- [ ] Won auctions will auto populate in the manager's roster
-- [ ] Draft results
+- [x] Lock players when the bidding completes
+- [x] Won auctions will auto populate in the manager's roster
+- [x] Draft results
   - Players are moved to the roster
   - Store bidding information
-- [ ] Nice to have: Have a player on the block for bidding
+- [x] Nice to have: Have a player on the block for bidding
   - Incorporate timer
   - Auto lock at the end of timer
   - Admin selects the player that will be bid on
@@ -35,9 +35,9 @@
 
 - [x] Display teams
 - [ ] Manager teams need to display:
-  - Position
-  - Captain
-  - Stadium
+  - [x] Position
+  - [x] Captain
+  - [ ] Stadium
 - [ ] Nice to have: Click in to see specific player's stats
 
 ### Schedule
