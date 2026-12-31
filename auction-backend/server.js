@@ -10,6 +10,9 @@ const app = express();
 const PORT = 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'auction-secret-2027';
 
+const http = require('http');
+const { Server } = require('socket.io')
+
 // Database is opened in start() before the server accepts requests.
 
 app.use(cors({ origin: 'http://localhost:4200' }));
@@ -20,6 +23,30 @@ app.use(session({
   saveUninitialized: false,
   cookie: { secure: false } // Set to true in production with HTTPS
 }));
+
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: 'http://localhost:4200', // Your Angular dev URL
+    methods: ['GET', 'POST']
+  }
+});
+
+let sharedState = { count: 0 };
+
+io.on('connection', (socket) => {
+  // Send current state immediately when a user connects or refreshes
+  socket.emit('state:sync', sharedState);
+
+  // Listen for button click events from any client
+  socket.on('action:click', (payload) => {
+    // 1. Validate & update server-side truth
+    sharedState = { ...sharedState, ...payload };
+
+    // 2. Broadcast updated state to everyone (including sender)
+    io.emit('state:sync', sharedState);
+  });
+});
 
 const db = new sqlite3.Database('sqlite.db');
 
@@ -336,6 +363,8 @@ app.post('/api/bids/place', async (req, res) => {
       leagueId: league_id || 'main',
     });
 
+    io.emit('state:sync', { reason: 'bid', leagueId: league_id || 'main', playerId: player_id });
+
     res.status(201).json({
       message: 'Bid placed successfully',
       ...result,
@@ -375,7 +404,7 @@ app.post('/api/reset-bids', async (req, res) => {
 function start() {
   return initDB()
     .then(() => {
-      app.listen(PORT, () => {
+      server.listen(PORT, () => {
         console.log(`Server running at http://localhost:${PORT}`);
       });
     })

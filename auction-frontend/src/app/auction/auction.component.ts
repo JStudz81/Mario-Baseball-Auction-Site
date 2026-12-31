@@ -1,10 +1,12 @@
-import { Component, signal, computed } from '@angular/core';
+import { Component, signal, computed, untracked, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../data-manager.service';
 import { FormsModule } from '@angular/forms';
 
+
 import type { Manager, Player, BudgetItem, League } from '../data-manager.service';
 import { AuthService, User } from '../services/auth.service';
+import { RealtimeService } from '../services/realtime.service';
 
 export type { Player, BudgetItem };
 
@@ -47,7 +49,18 @@ export class AuctionComponent {
     return [...source].sort((a, b) => b.amount - a.amount);
   });
 
-  constructor(private dataService: DataService, private authService: AuthService) {}
+  constructor(
+    private dataService: DataService, 
+    private authService: AuthService,
+    private realtimeService: RealtimeService
+  ) {
+    effect(() => {
+    if (this.realtimeService.revision() === 0) {
+      return;
+    }
+    untracked(() => this.loadPlayers());
+  });
+  }
 
   ngOnInit(): void {
     this.dataService.getLeagues().subscribe({
