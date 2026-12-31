@@ -1,9 +1,11 @@
 import { Component } from '@angular/core';
 import { RouterOutlet, Router } from '@angular/router';
+import { BidService } from './services/bid.service';
+import { DataService } from './data-manager.service';
 
 @Component({
   selector: 'app-root',
-  styleUrl: './app.css',
+  styleUrl: './app.component.css',
   imports: [RouterOutlet],
   template: `
     <header class="top">
@@ -24,7 +26,7 @@ import { RouterOutlet, Router } from '@angular/router';
         <button type="button" id="undo-btn" class="btn ghost" disabled>Undo</button>
         <button type="button" id="export-btn" class="btn ghost">Export</button>
         <button type="button" id="import-btn" class="btn ghost">Import</button>
-        <button type="button" id="reset-btn" class="btn danger">Reset league</button>
+        <button type="button" id="reset-btn" class="btn danger" (click)="resetBids()">Reset league</button>
         <input type="file" id="import-file" accept="application/json" hidden />
       </div>
     </header>
@@ -36,5 +38,13 @@ export class AppComponent {
     this.router.navigate(['/login']);
   }
 
-  constructor(private router: Router) {}
+  constructor(private router: Router, private bidService: BidService, private dataService: DataService){
+
+  };
+
+  private resetBids() {
+    this.bidService.resetBids().subscribe(res => {
+      console.log('League Reset');
+    });
+  }
 }

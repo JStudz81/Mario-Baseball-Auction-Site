@@ -1,61 +1,61 @@
-Planning
+# Planning
 
-Need a drop down for league selection 
-Include a drop for the different seasons
-  This will allow us to track the different seasons results w/o pulling the info into the history tab
+## General
+- [ ] Drop down for league selection
+- [ ] Drop down for the different seasons
+  - This will allow us to track the different seasons' results w/o pulling the info into the history tab
 
+## Home Page
+- [ ] Track trades
+  - This will not update the auction, but will update the roster page
+- [ ] Nice to have: Overview of different information like standings
 
-Home Page:
-  Track Trades
-    this will not update the auction, but will update the roster page
-  Nice to have: overview different information like standings
+## Auction Draft
+- [ ] Display each baseball player
+  - Include stadiums for managers league
+- [ ] Budget displayed and decrements when bidding
+- [ ] Live page refresh after bids are made
+- [ ] Lock players when the bidding completes
+- [ ] Won auctions will auto populate in the manager's roster
+- [ ] Draft results
+  - Players are moved to the roster
+  - Store bidding information
+- [ ] Nice to have: Have a player on the block for bidding
+  - Incorporate timer
+  - Auto lock at the end of timer
+  - Admin selects the player that will be bid on
+  - Two players can not be bid on at the same time
 
-Auction draft:
-  Display each baseball player
-    include stadiums for managers league
-  Budget displayed and decrements when bidding
-  live page refresh after bids are made
-  lock players when the bidding completes
-  won auctions will auto populate in the managers roster
-  Draft result?
-    players are moved to the roster
-    store bidding information
-  Nice to have: Have a player on the block for bidding
-    incorporated time
-    auto lock at the end of timer
-    admin selects the player that will be bid on
-    two players can not be bid on at the same time
+## Teams
+- [ ] Display teams
+- [ ] Manager teams need to display:
+  - Position
+  - Captain
+  - Stadium
+- [ ] Nice to have: Click in to see specific player's stats
 
-Teams:
-  Display teams
-  manager teams need to display
-    position
-    captian
-    stadium
-  Nice to have: click in to see specific players stats
+### Schedule
+- [ ] Display current week's scores and matches
+- [ ] Review past and future games as well
+- [ ] Have a drop down per week? Page will then display all games for that specific week
+  - Would this pull in all leagues? Or just the league based on the main league drop down
 
-  Schedule:
-    Display current weeks scores and match
-    Review past and future games as well
-    Have a drop down per week? page will then display all games for that specific week
-      Would this pull in all leagues? or just the league based on the main league drop down
+### Standings
+- [ ] Record
+- [ ] RF
+- [ ] RA
+- [ ] Run dif
+- [ ] Nice to have: W and L streak
 
-  Standings:
-    Record
-    RF
-    RA
-    Run dif
-    Nice to have: W and L streak
+### Stats
+- [ ] Concatenation of all players' current stats
+  - This information would be the same for all leagues
+- [ ] Nice to have: Filter and sort by different values
 
-  Stats:
-    Cancat of all players current stats
-      this information would be the same for all leagues
-    Nice to have: filter and sort by different values
+### Playoffs
+- [ ] Track current standing and have a bracket that can be interacted with to complete playoffs
+  - This will need to track the scores of the game and display the different team logos
 
-  Playoffs:
-   Tracks current standing and has a bracket that can be interact with to complete playoffs. 
-     This will need to track the scores of the game and display the different team logos
-
-  Nice to have History:
-    This will be handled more as a leaderboard since we will have the different years as a drop down
-     This can show information like top 10 batting averages from a season, most HR in a season
+### History
+- [ ] Nice to have: Handled more as a leaderboard since we will have the different years as a drop down
+  - This can show information like top 10 batting averages from a season, most HR in a season

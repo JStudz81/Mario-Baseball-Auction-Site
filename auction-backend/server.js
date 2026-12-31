@@ -1,5 +1,5 @@
 const express = require('express');
-const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, getBidHistory, getPlayersForLeague, placeValidatedBid, getManagersByLeague } = require('./database');
+const { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById, getBidHistory, getPlayersForLeague, placeValidatedBid, getManagersByLeague, clearBids } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
@@ -360,6 +360,15 @@ app.get('/api/bids/history', async (req, res) => {
   } catch (error) {
     console.error('Bids GET error:', error);
     res.status(500).json({ error: 'Server error fetching bid history' });
+  }
+});
+
+app.post('/api/reset-bids', async (req, res) => {
+  try {
+    const result = await clearBids();
+    res.status(200).json(result);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to reset bids:' + error });
   }
 });
 

@@ -134,4 +134,5 @@ export class DataService {
   setManagers(managers: Manager[]): void {
     this.managersSubject.next(managers);
   }
+
 }

@@ -354,5 +354,10 @@ async function getManagersByLeague(league_id = 'main') {
   );
 }
 
+async function clearBids() {
+  await run('DELETE FROM bids');
+  return { message: 'All bids have been cleared from the database' };
+}
+
 module.exports = { initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
-                   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague };
+                   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague, clearBids };
