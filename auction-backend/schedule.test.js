@@ -4,6 +4,7 @@ const {
   countGamesByManager,
   regularSeasonGames,
   currentWeekFromSchedule,
+  standingsFromSchedule,
 } = require('./schedule');
 
 const managers = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, name: id }));
@@ -87,6 +88,51 @@ assert.strictEqual(
   ]),
   2,
   'a fully scored season should stay on the last week'
+);
+
+const standingManagers = [
+  { id: 'a', name: 'Ann', team: 'Aces' },
+  { id: 'b', name: 'Bea', team: 'Bats' },
+  { id: 'c', name: 'Cal', team: 'Cats' },
+];
+const emptyStandings = standingsFromSchedule(standingManagers, []);
+assert.strictEqual(emptyStandings.length, 3);
+assert.ok(emptyStandings.every((row) => row.wins === 0 && row.losses === 0 && row.runs_for === 0 && row.streak == null));
+
+const scoredStandings = standingsFromSchedule(standingManagers, [
+  {
+    week: 1,
+    games: [
+      { home: { id: 'a' }, away: { id: 'b' }, home_score: 5, away_score: 2 },
+      { home: { id: 'c' }, away: { id: 'a' }, home_score: null, away_score: null },
+    ],
+  },
+  {
+    week: 2,
+    games: [
+      { home: { id: 'b' }, away: { id: 'c' }, home_score: 1, away_score: 1 },
+      { home: { id: 'a' }, away: { id: 'c' }, home_score: 3, away_score: 4 },
+    ],
+  },
+]);
+
+assert.deepStrictEqual(
+  scoredStandings.map((row) => ({
+    rank: row.rank,
+    id: row.manager_id,
+    wins: row.wins,
+    losses: row.losses,
+    ties: row.ties,
+    runs_for: row.runs_for,
+    runs_against: row.runs_against,
+    run_diff: row.run_diff,
+    streak: row.streak,
+  })),
+  [
+    { rank: 1, id: 'c', wins: 1, losses: 0, ties: 1, runs_for: 5, runs_against: 4, run_diff: 1, streak: 'W1' },
+    { rank: 2, id: 'a', wins: 1, losses: 1, ties: 0, runs_for: 8, runs_against: 6, run_diff: 2, streak: 'L1' },
+    { rank: 3, id: 'b', wins: 0, losses: 1, ties: 1, runs_for: 3, runs_against: 6, run_diff: -3, streak: 'T1' },
+  ]
 );
 
 console.log('schedule tests passed');

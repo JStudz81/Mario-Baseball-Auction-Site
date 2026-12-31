@@ -7,6 +7,7 @@ const {
   regularSeasonGames,
   generateRegularSeasonSchedule,
   currentWeekFromSchedule,
+  standingsFromSchedule,
 } = require('./schedule');
 const {
   NOMINATION_SECONDS,
@@ -1204,6 +1205,7 @@ async function getHomeSummary({ leagueId, seasonId, managerName }) {
     }
   }
   const schedule = await getSchedule({ leagueId: league, seasonId: season });
+  const managers = await getManagersByLeague(league);
   const currentWeek = schedule.weeks.find((week) => week.week === schedule.current_week) || null;
   return {
     auction: state,
@@ -1214,6 +1216,7 @@ async function getHomeSummary({ leagueId, seasonId, managerName }) {
       current_week: schedule.current_week,
       games: currentWeek?.games || [],
     },
+    standings: standingsFromSchedule(managers, schedule.weeks),
   };
 }
 

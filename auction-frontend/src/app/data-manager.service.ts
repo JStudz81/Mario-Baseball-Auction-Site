@@ -112,6 +112,23 @@ export interface HomeSummary {
     current_week: number | null;
     games: ScheduleGame[];
   };
+  standings: StandingRow[];
+}
+
+export interface StandingRow {
+  rank: number;
+  manager_id: string;
+  name: string;
+  team: string | null;
+  wins: number;
+  losses: number;
+  ties: number;
+  runs_for: number;
+  runs_against: number;
+  run_diff: number;
+  games_played: number;
+  win_pct: number;
+  streak: string | null;
 }
 
 export interface RosterResponse {

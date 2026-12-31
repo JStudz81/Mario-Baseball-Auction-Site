@@ -10,7 +10,7 @@
 
 - [x] Track trades
   - This will not update the auction, but will update the roster page
-- [ ] Nice to have: Overview of different information like standings
+- [x] Nice to have: Overview of different information like standings
 - [x] Fix the register/login button
 
 ## Auction Draft
@@ -51,11 +51,11 @@
 
 ### Standings
 
-- [ ] Record
-- [ ] Runs for
-- [ ] Runs against 
-- [ ] Run difference 
-- [ ] Nice to have: W and L streak
+- [x] Record
+- [x] Runs for
+- [x] Runs against 
+- [x] Run difference 
+- [x] Nice to have: W and L streak
 
 ### Stats
 

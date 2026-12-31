@@ -77,6 +77,66 @@
 
   <section class="panel">
     <div class="panel-head">
+      <h3>Standings</h3>
+      <p>Regular-season record, runs, and streak for this league. Top 5 make the playoffs. Records update when scores are recorded.</p>
+    </div>
+
+    @if (standings().length === 0) {
+      <p class="empty">No teams are registered in this league yet.</p>
+    } @else {
+      <div class="standings-wrap">
+        <table class="standings-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Team</th>
+              <th>Record</th>
+              <th>RF</th>
+              <th>RA</th>
+              <th>RD</th>
+              <th>Streak</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of standings(); track row.manager_id) {
+              <tr [class.playoff-line]="row.rank === 5 && standings().length > 5">
+                <td>{{ row.rank }}</td>
+                <td>
+                  <strong>{{ teamLabel(row) }}</strong>
+                  @if (row.team) {
+                    <span class="manager-name">{{ row.name }}</span>
+                  }
+                </td>
+                <td>{{ recordLabel(row) }}</td>
+                <td>{{ row.runs_for }}</td>
+                <td>{{ row.runs_against }}</td>
+                <td>{{ runDiffLabel(row) }}</td>
+                <td>{{ row.streak || '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <ol class="standings-cards">
+        @for (row of standings(); track row.manager_id) {
+          <li [class.playoff-line]="row.rank === 5 && standings().length > 5">
+            <span class="standing-rank">{{ row.rank }}</span>
+            <div class="standing-team">
+              <strong>{{ teamLabel(row) }}</strong>
+              @if (row.team) {
+                <span class="manager-name">{{ row.name }}</span>
+              }
+            </div>
+            <strong class="standing-record">{{ recordLabel(row) }}</strong>
+            <p class="standing-meta">RF {{ row.runs_for }} · RA {{ row.runs_against }} · RD {{ runDiffLabel(row) }} · {{ row.streak || '—' }}</p>
+          </li>
+        }
+      </ol>
+    }
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
       <h3>Recent trades</h3>
       <p>Trades update rosters and do not rewrite auction results.</p>
     </div>

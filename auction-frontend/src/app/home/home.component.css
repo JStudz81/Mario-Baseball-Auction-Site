@@ -114,6 +114,104 @@ h2, h3 {
   font-weight: 700;
 }
 
+.standings-wrap {
+  overflow-x: auto;
+  margin-top: 0.8rem;
+}
+
+.standings-table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+}
+
+.standings-table th,
+.standings-table td {
+  padding: 0.5rem 0.45rem;
+  border-top: 1px solid #efe6d8;
+  text-align: left;
+}
+
+.standings-table th {
+  color: #7a655c;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.standings-table td:not(:nth-child(2)),
+.standings-table th:not(:nth-child(2)) {
+  text-align: right;
+}
+
+.standings-table td:first-child,
+.standings-table th:first-child {
+  text-align: left;
+  width: 2rem;
+}
+
+.standings-table strong {
+  display: block;
+  white-space: nowrap;
+}
+
+.standings-table td:nth-child(2) {
+  min-width: 8.5rem;
+}
+
+.manager-name {
+  display: block;
+  color: #7a655c;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.standings-table tr.playoff-line td {
+  border-bottom: 2px solid #c4553a;
+}
+
+.standings-cards {
+  display: none;
+  list-style: none;
+  margin: 0.8rem 0 0;
+  padding: 0;
+}
+
+.standings-cards li {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr auto;
+  gap: 0.35rem 0.6rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid #efe6d8;
+}
+
+.standing-rank,
+.standing-record {
+  font-weight: 800;
+}
+
+.standing-meta {
+  grid-column: 2 / -1;
+  margin: 0;
+  color: #7a655c;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.standings-cards li.playoff-line {
+  border-bottom: 2px solid #c4553a;
+}
+
+@media (max-width: 700px) {
+  .standings-wrap {
+    display: none;
+  }
+
+  .standings-cards {
+    display: block;
+  }
+}
+
 @media (max-width: 700px) {
   .matchup-list li {
     grid-template-columns: 1fr;

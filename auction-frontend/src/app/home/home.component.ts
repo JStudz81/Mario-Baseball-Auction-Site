@@ -2,7 +2,7 @@ import { Component, effect, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { DataService, HomeSummary, Manager, Player, Trade } from '../data-manager.service';
+import { DataService, HomeSummary, Manager, Player, StandingRow, Trade } from '../data-manager.service';
 import { AuthService } from '../services/auth.service';
 import { LeagueSeasonService } from '../services/league-season.service';
 import { RealtimeService } from '../services/realtime.service';
@@ -81,6 +81,22 @@ export class HomeComponent {
     ).subscribe({
       next: (result) => this.rosterPlayers.set((result.players || []).filter((player) => player.locked)),
     });
+  }
+
+  standings(): StandingRow[] {
+    return this.summary()?.standings || [];
+  }
+
+  teamLabel(row: StandingRow): string {
+    return row.team || row.name;
+  }
+
+  recordLabel(row: StandingRow): string {
+    return row.ties ? `${row.wins}-${row.losses}-${row.ties}` : `${row.wins}-${row.losses}`;
+  }
+
+  runDiffLabel(row: StandingRow): string {
+    return row.run_diff > 0 ? `+${row.run_diff}` : String(row.run_diff);
   }
 
   recordTrade(): void {
