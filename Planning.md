@@ -92,6 +92,7 @@
   - This can show information like top 10 batting averages from a season, most HR in a season
 -     Season champions.
 -    We can have different sections for best season leaders and all time leaders
+-      We can also track different team and manager accomplishments 
 - [ ] Regular-season standings winners.
 - [ ] Playoff MVPs.
 - [ ] Draft's most expensive player.
