@@ -1,5 +1,7 @@
 # Planning
 
+Product backlog for the Mario Superstar Baseball auction site. Checked items are already in the app. Unchecked items are still open. For how the current system works, see [README.md](README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## General
 
 - [x] Drop down for league selection

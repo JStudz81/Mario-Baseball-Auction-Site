@@ -1,79 +1,84 @@
-# Deployment Considerations & CI/CD
+# Deployment
 
-## Hosting Platform Comparison
+This project does not include Docker, GitHub Actions, or a PaaS manifest. The current setup is two Node processes: the Angular UI and the Express API.
 
-| Platform   | Pros                                           | Cons                         | Best Use Case                    |
-|------------|------------------------------------------------|------------------------------|----------------------------------|
-| **Heroku**     | Easy deployment, managed PostgreSQL option    | Can become expensive at scale  | Quick MVP, small leagues         |
-| **AWS EC2**    | Full control, scalable, customizable           | Requires infrastructure setup  | Enterprise needs, custom setups  |
-| **Vercel + Railway** | Static frontend via Vercel, backend on Railway   | Complex routing configuration  | Modern stack, serverless focus   |
-| **Docker**     | Consistent environment across deploys          | Learning curve for containerization | Microservices, dev environments |
+## Current hosts
 
-## Deployment Steps (Example with Heroku)
+| Role | Local | Production profile |
+|------|-------|--------------------|
+| UI | `http://localhost:4200` | `http://68.40.73.29:4200` |
+| API | `http://localhost:3000` | `http://68.40.73.29:3000` |
+| Database | `auction-backend/sqlite.db` | same SQLite file on the API host |
+
+The production API URL is compiled into the frontend via `auction-frontend/src/environments/environment.ts`. Changing the public API host requires a frontend rebuild (or a local `environment` edit plus serve).
+
+CORS on the API currently allows the production UI origin `http://68.40.73.29:4200`, localhost, and private LAN addresses on port 4200.
+
+## Local development
+
 ```bash
-# 1. Build Angular frontend
-ng build --configuration production --base-href /auction
-
-# 2. Deploy backend to Heroku
+# Terminal 1
 cd auction-backend
-heroku create your-app-backend
-git push heroku main
+npm install
+npm start
 
-# 3. Serve static files or deploy both frontend+backend
-# Option A: Single app serving both (need NGINX in front)
-# Option B: Separate deployments with reverse proxy
+# Terminal 2
+cd auction-frontend
+npm install
+npm start
 ```
 
-## CI/CD Setup Example (GitHub Actions)
-```yaml
-name: Build and Test
+`npm start` in the frontend uses the `local` Angular configuration and `http://localhost:3000`.
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+## LAN
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - uses: actions/checkout@v3
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '20'
-          cache: 'npm'
-      
-      - name: Install frontend dependencies
-        run: cd auction-frontend && npm ci
-      
-      - name: Install backend dependencies
-        run: cd ../auction-backend && npm ci
-      
-      - name: Lint and format check
-        run: |
-          cd auction-frontend && ng lint
-          cd ../auction-backend && npm run lint
-      
-      - name: Build frontend for production
-        run: cd auction-frontend && ng build --configuration production
-      
-      - name: Run backend tests
-        run: cd auction-backend && npm test
+To let other machines on the network open the UI:
 
-  deploy-staging:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - name: Deploy to staging server
-        run: |
-          # Add deployment commands here (e.g., rsync, or cloud provider CLI)
+```bash
+cd auction-frontend
+npm run start:prod
 ```
 
-## Angular Build Configuration
-See `angular.json` for production build settings including `baseHref`, `outputPath`, and `servingPath` configurations.
+That serves on `0.0.0.0:4200` and points at the production API. For a LAN API, run the backend on a reachable host and use the local frontend profile only if the browser can reach `localhost:3000` — otherwise build or serve with an API URL those browsers can open.
+
+Port 4200 (and 3000, if the API is on the same machine) must be reachable. The backend CORS helper already allows private IPv4 origins on port 4200.
+
+## Production-style process
+
+1. Set `JWT_SECRET` in the API environment.
+2. Install backend dependencies and start `node server.js` (or `npm start`) so it stays up on port 3000.
+3. Build the frontend:
+
+```bash
+cd auction-frontend
+npm install
+npm run build:prod
+```
+
+4. Serve the files from `auction-frontend/dist/` with any static file server on port 4200, or keep using `ng serve --configuration prod --host 0.0.0.0` as the live UI process.
+
+The current production profile uses HTTP. Put TLS on a reverse proxy before treating this as an internet-facing production deployment. See [SECURITY.md](SECURITY.md).
+
+## Data
+
+- SQLite is created on first API start.
+- Back up `auction-backend/sqlite.db` before resets or archive imports.
+- `*.db` is gitignored.
+- Past seasons can be imported with `auction-backend/import-season-archive.js` or by an admin upload in the UI.
+
+## What is not in the repo
+
+- CI pipeline
+- Process manager config (systemd, PM2, NSSM)
+- Reverse proxy / TLS config
+- PostgreSQL
+
+Add those on the host if the league needs unattended restarts or HTTPS.
+
+## Environment variables
+
+| Variable | Required | Notes |
+|----------|----------|-------|
+| `JWT_SECRET` | Yes on shared hosts | Falls back to a default in `server.js` if unset |
+
+The API port is hardcoded to `3000`. The frontend API host is selected by Angular configuration, not by a runtime env file.

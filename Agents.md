@@ -1,44 +1,46 @@
 # MSB Auction Agent Context Files
 
-This project uses modular documentation files for efficient context management. Load only what's needed:
+This project uses modular documentation. Load only what the task needs.
 
-## Core (Always Load - ~80 lines)
-- **AGENTS_README.md** - This file (project overview, quick commands, file map)
+## Core (always load)
 
-## Technical Docs (Load when relevant):
-- **TECHSTACK.md** - Dependency versions, frameworks, build tools
-- **DEPLOYMENT.md** - Hosting platforms, CI/CD, production setup  
-- **SECURITY.md** - JWT, passwords, CORS, XSS prevention patterns
-- **ARCHITECTURE.md** - System design, API endpoints, data flow
+- **README.md** — project overview, quick start, file map
+- **AGENTS.md** — this index
 
-## Code Standards (Load during code review tasks):
-- **CONTRIBUTING.md** - File structure, testing guidelines, PR checklist
+## Technical docs (load when relevant)
 
-## How to Use
-Include specific docs in your context when the user's request matches:
-- "How do I deploy?" → DEPLOYMENT.md
-- "What dependencies should I install?" → TECHSTACK.md  
-- "How is authentication implemented?" → SECURITY.md + ARCHITECTURE.md
-- "Write a test for this service" → CONTRIBUTING.md
+- **ARCHITECTURE.md** — system design, API endpoints, database, auction rules
+- **TECHSTACK.md** — dependency versions, frameworks, build tools
+- **DEPLOYMENT.md** — local, LAN, and production hosting
+- **SECURITY.md** — JWT, passwords, CORS, current security posture
+- **auction-backend/README.md** — API server, tests, season import CLI
+- **auction-frontend/README.md** — Angular serve/build/test commands
 
+## Product and contribution
 
-# Agents Documentation Index
+- **Planning.md** — product backlog
+- **CONTRIBUTING.md** — file structure, testing, PR checklist
 
-This document provides an overview of the MSB Auction project's modular documentation structure. For detailed information, reference the specific documents listed below:
+## How to use
 
-## 📚 Documentation Files
+- “How do I run this?” → README.md
+- “How do I deploy?” → DEPLOYMENT.md
+- “What dependencies should I install?” → TECHSTACK.md
+- “How is authentication implemented?” → SECURITY.md + ARCHITECTURE.md
+- “What does this API route do?” → ARCHITECTURE.md
+- “Write a test” → CONTRIBUTING.md
+- “What is left to build?” → Planning.md
 
-Load these files based on context needed:
+## Documentation files
 
-### Core Overview (This File)
-- **AGENTS.md** - Project overview, quick start commands, file map
-
-### Technical Stack (Load when discussing tech choices)
-- **TECHSTACK.md** - Dependency versions, frameworks, build tools reference
-
-### Development & Deployment (Load during setup tasks)
-- **DEPLOYMENT.md** - Hosting platforms, CI/CD pipelines, production setup
-- **SECURITY.md** - Authentication patterns, CORS, XSS prevention, rate limiting
-
-### Code Standards (Load for code review/testing tasks)
-- **CONTRIBUTING.md** - File structure, TypeScript strict mode, testing guidelines, PR checklist
+| File | Contents |
+|------|----------|
+| README.md | Overview, setup, screens, tests |
+| ARCHITECTURE.md | Frontend/backend design, routes, schema, draft rules |
+| TECHSTACK.md | Angular, Express, SQLite, Socket.IO versions |
+| SECURITY.md | Implemented controls and known gaps |
+| DEPLOYMENT.md | Ports, env files, production hosts |
+| CONTRIBUTING.md | Structure, style, test commands |
+| Planning.md | Feature checklist |
+| auction-frontend/README.md | Angular CLI workflow |
+| auction-backend/README.md | Backend run, tests, imports |

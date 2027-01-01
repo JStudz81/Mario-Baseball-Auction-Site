@@ -1,14 +1,18 @@
-# AuctionFrontend
+# Auction frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.1.
+Angular 22 single-page app for the Mario Superstar Baseball auction site. Project-level setup lives in the [root README](../README.md).
+
+This project was generated with Angular CLI 22.3.1.
 
 ## Development server
 
-To start a local development server against `http://localhost:3000`, run:
+Start the backend first (`auction-backend`, port 3000). Then, against the local API:
 
 ```bash
 npm start
 ```
+
+That runs `ng serve --configuration local` and uses `src/environments/environment.local.ts` (`http://localhost:3000`).
 
 To point the same UI at the production API (`http://68.40.73.29:3000`) and listen on all network interfaces:
 
@@ -16,23 +20,28 @@ To point the same UI at the production API (`http://68.40.73.29:3000`) and liste
 npm run start:prod
 ```
 
-Other machines on the LAN can open `http://<this-pc-ip>:4200/`. From outside the network, use the public IP after port 4200 is forwarded.
+Other machines on the LAN can open `http://<this-pc-ip>:4200/`. The API CORS allowlist includes private LAN origins on port 4200.
 
-API hosts live in `src/environments/`:
-- `environment.local.ts` — local profile (`ng serve --configuration local`)
-- `environment.ts` — prod profile (`ng build --configuration prod`)
+API hosts:
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+- `src/environments/environment.local.ts` — local profile (`ng serve --configuration local`)
+- `src/environments/environment.ts` — prod profile (`ng build --configuration prod`)
+
+Open `http://localhost:4200/`. The app reloads when you change source files.
+
+## Auth in the UI
+
+Login and register call the API with `fetch` and store the JWT in `sessionStorage`. Other API calls use `HttpClient` and the auth interceptor. There are no route guards; write actions are checked in the page and again on the server.
+
+## League and season
+
+The header dropdowns select the league (`Main`, `Fantasy`, `Noob`) and season. That context is stored in `sessionStorage` and sent on API requests.
 
 ## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
 
 ```bash
 ng generate component component-name
 ```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
 
 ```bash
 ng generate --help
@@ -40,32 +49,26 @@ ng generate --help
 
 ## Building
 
-To build the project run:
-
 ```bash
 npm run build:prod
 ```
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed and uses the prod API host. Use `npm run build:local` when you need a local-API build.
+Artifacts go to `dist/`. The production build uses the prod API host. Use `npm run build:local` for a local-API build.
 
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+## Unit tests
 
 ```bash
-ng test
+npm test
 ```
 
-## Running end-to-end tests
+This uses the Angular unit-test builder and Vitest. The existing spec files are leftover scaffolds and do not import the current components.
 
-For end-to-end (e2e) testing, run:
+## End-to-end tests
 
-```bash
-ng e2e
-```
+No e2e runner is configured in this project.
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+## Additional resources
 
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- [Root README](../README.md)
+- [ARCHITECTURE.md](../ARCHITECTURE.md)
+- [Angular CLI overview](https://angular.dev/tools/cli)
