@@ -81,7 +81,7 @@ export class StatsComponent {
     }
     const league = this.leagueSeason.selectedLeague();
     const season = this.leagueSeason.selectedSeason();
-    if (!window.confirm(`Import ${file.name} as the ${league} ${season} archive? This replaces any archive already saved for that league and season.`)) {
+    if (!window.confirm(`Import ${file.name} as the ${season} stats archive for Main, Fantasy, and Noob? This replaces any stats archive already saved for that season.`)) {
       return;
     }
 

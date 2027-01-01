@@ -98,7 +98,10 @@ export class PlayoffsComponent {
   }
 
   canEdit(game: PlayoffGame): boolean {
-    return Boolean(this.currentUser()?.is_admin) && game.ready;
+    return Boolean(this.currentUser()?.is_admin)
+      && this.leagueSeason.isCurrentSeason()
+      && !this.playoffs()?.archived
+      && game.ready;
   }
 
   draftFor(game: PlayoffGame): ScoreDraft {

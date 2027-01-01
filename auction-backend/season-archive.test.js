@@ -2,7 +2,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { parseWorkbookSheets, buildStoredZip } = require('./xlsx-reader');
-const { parseSeasonArchiveWorkbook, SeasonArchiveError } = require('./season-archive');
+const { parseSeasonArchiveWorkbook, splitArchiveFantasyTeams, SeasonArchiveError } = require('./season-archive');
 
 function inline(ref, value) {
   return `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
@@ -52,6 +52,11 @@ if (fs.existsSync(realFile)) {
   assert.strictEqual(parsed.week_count, 13);
   assert.strictEqual(parsed.player_count, 54);
   assert.strictEqual(parsed.fantasy_teams.length, 12);
+  const split = splitArchiveFantasyTeams(parsed.fantasy_teams);
+  assert.strictEqual(split[0].league_id, 'Fantasy');
+  assert.strictEqual(split[1].league_id, 'Noob');
+  assert.deepStrictEqual(split[0].fantasy_teams.map((team) => team.name), ['Dawsun', 'Trevor', 'Jason', 'Brandon', 'Klim', 'Ty']);
+  assert.deepStrictEqual(split[1].fantasy_teams.map((team) => team.name), ['Adam', 'Cobie', 'Johnny', 'Sean', 'BJ', 'Eddie']);
   assert.strictEqual(parsed.ingame_teams.length, 6);
   assert.strictEqual(parsed.weeks[0].lines.length, 54);
   const mario = parsed.weeks[0].lines.find((line) => line.player_id === 'mario');

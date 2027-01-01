@@ -118,6 +118,15 @@ export interface HomeSummary {
     games: ScheduleGame[];
   };
   standings: StandingRow[];
+  standings_divisions?: StandingsDivision[];
+  archived?: boolean;
+}
+
+export interface StandingsDivision {
+  id: string;
+  label: string;
+  standings: StandingRow[];
+  champion?: { id: string; name: string; team?: string | null } | null;
 }
 
 export interface StandingRow {
@@ -134,6 +143,7 @@ export interface StandingRow {
   games_played: number;
   win_pct: number;
   streak: string | null;
+  color?: string | null;
 }
 
 export interface RosterResponse {
@@ -299,6 +309,11 @@ export interface SeasonArchiveStatus {
   player_count?: number;
   fantasy_team_count?: number;
   imported_at?: string | null;
+  standings_imported?: boolean;
+  standings_source_name?: string | null;
+  division_count?: number;
+  regular_game_count?: number;
+  playoff_game_count?: number;
 }
 
 export interface PlayerStatGame {
@@ -343,6 +358,8 @@ export interface LeagueSchedule {
   regular_season_complete?: boolean;
   has_scores?: boolean;
   scores_locked?: boolean;
+  archived?: boolean;
+  divisions?: Array<{ id: string; label: string; regular_weeks: number }>;
   weeks: ScheduleWeek[];
 }
 
@@ -381,10 +398,13 @@ export interface PlayoffBracket {
   regular_season_complete: boolean;
   playoff_teams: number;
   standings: PlayoffStanding[];
+  standings_divisions?: StandingsDivision[];
   seeds: PlayoffTeam[];
   missed: PlayoffTeam | null;
   games: PlayoffGame[];
   champion: PlayoffTeam | null;
+  champions?: PlayoffTeam[];
+  archived?: boolean;
   current_round: string | null;
 }
 

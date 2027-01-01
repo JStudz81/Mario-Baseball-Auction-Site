@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const { initDB, importSeasonArchive } = require('./database');
+const { initDB, importSeasonWorkbook } = require('./database');
 
 function argValue(flag, fallback = null) {
   const index = process.argv.indexOf(flag);
@@ -17,6 +17,7 @@ async function main() {
   const season = argValue('--season', '2026');
   if (!file) {
     console.error('Usage: node import-season-archive.js --file "Fantasy MSB Season 4.xlsx" --league Fantasy --season 2026');
+    console.error('   or: node import-season-archive.js --file "Standings Season 4.xlsx" --season 2026');
     process.exit(1);
   }
 
@@ -30,7 +31,7 @@ async function main() {
   const payload = resolved.toLowerCase().endsWith('.json')
     ? JSON.parse(fs.readFileSync(resolved, 'utf8'))
     : fs.readFileSync(resolved);
-  const result = await importSeasonArchive({
+  const result = await importSeasonWorkbook({
     leagueId: league,
     seasonId: season,
     payload,

@@ -21,7 +21,7 @@
     <section class="admin-bar">
       <div>
         <h3>Import season archive</h3>
-        <p>Upload the Fantasy season Excel workbook to save character stats, weekly logs, and fantasy rosters for this past season.</p>
+        <p>Upload the season Excel workbook to save character stats, weekly logs, and Main, Fantasy, and Noob rosters for this past season.</p>
       </div>
       <button type="button" (click)="archiveFile.click()" [disabled]="importing()">
         {{ importing() ? 'Importing…' : 'Upload workbook' }}
@@ -42,7 +42,7 @@
   @if (loaded() && !(stats()?.games_uploaded)) {
     <p class="empty">
       @if (canImportArchive()) {
-        Upload the season workbook to archive stats for this league and year.
+        Upload the season workbook to archive stats and rosters for this year.
       } @else {
         Upload a game stat sheet from the schedule to start season stats.
       }

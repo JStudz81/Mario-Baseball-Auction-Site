@@ -99,16 +99,34 @@ function colRow(ref) {
   return { col, row: Number(match[2]) };
 }
 
-function cellValue(attrs, inner) {
+function parseSharedStrings(xml) {
+  if (!xml) {
+    return [];
+  }
+  return [...xml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((match) => {
+    const texts = [...match[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((item) => decodeXml(item[1]));
+    return texts.join('');
+  });
+}
+
+function cellValue(attrs, inner, sharedStrings = []) {
   if (/\bt="inlineStr"/.test(attrs) || inner.includes('<is')) {
     const texts = [...inner.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((match) => decodeXml(match[1]));
     return texts.join('');
   }
   const value = /<v[^>]*>([\s\S]*?)<\/v>/.exec(inner);
-  return value ? decodeXml(value[1]) : null;
+  if (!value) {
+    return null;
+  }
+  const raw = decodeXml(value[1]);
+  if (/\bt="s"/.test(attrs)) {
+    const index = Number(raw);
+    return Number.isInteger(index) ? (sharedStrings[index] ?? raw) : raw;
+  }
+  return raw;
 }
 
-function parseSheet(xml) {
+function parseSheet(xml, sharedStrings = []) {
   const rows = new Map();
   const cellRe = /<c\b([^>]*?)\/>|<c\b([^>]*)>([\s\S]*?)<\/c>/g;
   let match;
@@ -120,7 +138,7 @@ function parseSheet(xml) {
     if (!pos) {
       continue;
     }
-    const value = cellValue(attrs, inner);
+    const value = cellValue(attrs, inner, sharedStrings);
     if (value == null || value === '') {
       continue;
     }
@@ -136,6 +154,14 @@ function parseWorkbookSheets(buffer) {
   const files = readZipEntries(buffer);
   const workbook = readZipText(buffer, files, 'xl/workbook.xml');
   const rels = readZipText(buffer, files, 'xl/_rels/workbook.xml.rels');
+  let sharedStrings = [];
+  try {
+    sharedStrings = parseSharedStrings(readZipText(buffer, files, 'xl/sharedStrings.xml'));
+  } catch (error) {
+    if (!(error instanceof XlsxError)) {
+      throw error;
+    }
+  }
   const relMap = new Map();
   for (const match of rels.matchAll(/Id="([^"]+)"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="([^"]+)"/g)) {
     const id = match[1] || match[4];
@@ -160,7 +186,7 @@ function parseWorkbookSheets(buffer) {
     }
     sheets.push({
       name: decodeXml(name),
-      rows: parseSheet(readZipText(buffer, files, target)),
+      rows: parseSheet(readZipText(buffer, files, target), sharedStrings),
     });
   }
   return sheets;

@@ -2,7 +2,11 @@
   <header class="page-head">
     <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
     <h2>Playoffs</h2>
-    <p>The top 5 teams from the regular season. #1 gets a bye, #4 plays #5, then the winners meet for the title.</p>
+    @if (playoffs()?.archived) {
+      <p>Archived playoff results for this league and season.</p>
+    } @else {
+      <p>The top 5 teams from the regular season. #1 gets a bye, #4 plays #5, then the winners meet for the title.</p>
+    }
   </header>
 
   @if (loadError()) {
@@ -16,7 +20,33 @@
         <p>Seeds follow regular-season standings: win %, run differential, then runs scored.</p>
       </div>
 
-      @if (current.standings.length === 0) {
+      @if ((current.standings_divisions || []).length > 1) {
+        @for (division of current.standings_divisions || []; track division.id) {
+          <div class="division-block">
+            <h4>{{ division.label }}</h4>
+            @if (division.champion) {
+              <p>Champion: {{ division.champion.team || division.champion.name }}</p>
+            }
+            <ol class="seed-list">
+              @for (row of division.standings; track row.manager_id; let i = $index) {
+                <li [class.missed]="row.rank > current.playoff_teams" [class.clinched]="row.rank <= current.playoff_teams">
+                  <span class="seed">{{ row.rank }}</span>
+                  <span class="badge" [style.background]="teamColor({ id: row.manager_id, name: row.name, team: row.team, color: row.color }, i)">
+                    {{ teamInitials({ id: row.manager_id, name: row.name, team: row.team, color: row.color }) }}
+                  </span>
+                  <div>
+                    <strong>{{ row.team || row.name }}</strong>
+                    @if (row.team && row.team !== row.name) {
+                      <span class="manager-name">{{ row.name }}</span>
+                    }
+                  </div>
+                  <span class="record">{{ recordLabel(row) }}</span>
+                </li>
+              }
+            </ol>
+          </div>
+        }
+      } @else if (current.standings.length === 0) {
         <p class="empty">No teams are registered in this league yet.</p>
       } @else {
         <ol class="seed-list">
@@ -28,7 +58,7 @@
               </span>
               <div>
                 <strong>{{ row.team || row.name }}</strong>
-                @if (row.team) {
+                @if (row.team && row.team !== row.name) {
                   <span class="manager-name">{{ row.name }}</span>
                 }
               </div>
@@ -39,7 +69,31 @@
       }
     </section>
 
-    @if (!current.started) {
+    @if (current.archived) {
+      <section class="panel">
+        <div class="panel-head">
+          <h3>Playoff games</h3>
+          <p>Imported playoff scores for this archived season.</p>
+        </div>
+        @if (current.games.length === 0) {
+          <p class="empty">No playoff scores were listed in the standings workbook.</p>
+        } @else {
+          <ul class="archive-games">
+            @for (game of current.games; track game.id) {
+              <li>
+                <span>{{ game.label }}</span>
+                <strong>{{ teamLabel(game.away) }} {{ game.away_score }}–{{ game.home_score }} {{ teamLabel(game.home) }}</strong>
+              </li>
+            }
+          </ul>
+        }
+        @if (current.champion) {
+          <p>Champion: {{ teamLabel(current.champion) }}</p>
+        }
+      </section>
+    }
+
+    @if (!current.started && !current.archived) {
       <section class="panel">
         @if (!current.regular_season_generated) {
           <p class="empty">Generate the regular-season schedule before the playoffs can start.</p>
@@ -63,7 +117,7 @@
       <p class="success">{{ actionSuccess() }}</p>
     }
 
-    @if (current.started) {
+    @if (current.started && !current.archived) {
       <section class="bracket-scroll" aria-label="Playoff bracket">
         <div class="bracket-board">
           <div class="round round-playin">

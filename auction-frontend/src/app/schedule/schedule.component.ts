@@ -27,6 +27,7 @@ export class ScheduleComponent {
   actionSuccess = signal('');
   loaded = signal(false);
   generating = signal(false);
+  importing = signal(false);
   savingGameId = signal<number | null>(null);
   uploadingGameId = signal<number | null>(null);
   pendingUploadGame = signal<ScheduleGame | null>(null);
@@ -102,7 +103,14 @@ export class ScheduleComponent {
   }
 
   canEditScores(): boolean {
-    return Boolean(this.currentUser()?.is_admin) && !this.schedule()?.scores_locked;
+    return Boolean(this.currentUser()?.is_admin)
+      && this.leagueSeason.isCurrentSeason()
+      && !this.schedule()?.scores_locked
+      && !this.schedule()?.archived;
+  }
+
+  canImportStandings(): boolean {
+    return Boolean(this.currentUser()?.is_admin) && !this.leagueSeason.isCurrentSeason();
   }
 
   draftFor(game: ScheduleGame): ScoreDraft {
@@ -153,7 +161,10 @@ export class ScheduleComponent {
   }
 
   canUploadStats(): boolean {
-    return Boolean(this.currentUser()?.is_admin) && !this.schedule()?.scores_locked;
+    return Boolean(this.currentUser()?.is_admin)
+      && this.leagueSeason.isCurrentSeason()
+      && !this.schedule()?.scores_locked
+      && !this.schedule()?.archived;
   }
 
   startUpload(game: ScheduleGame, input: HTMLInputElement): void {
@@ -220,6 +231,36 @@ export class ScheduleComponent {
       this.actionSuccess.set('');
     };
     reader.readAsText(file);
+  }
+
+  onStandingsFile(event: Event, input: HTMLInputElement): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    const league = this.leagueSeason.selectedLeague();
+    const season = this.leagueSeason.selectedSeason();
+    if (!window.confirm(`Import ${file.name} as the ${season} standings and scores? This replaces any standings already saved for that season.`)) {
+      return;
+    }
+    this.importing.set(true);
+    this.actionError.set('');
+    this.actionSuccess.set('');
+    this.dataService.importSeasonArchive(league, season, file).subscribe({
+      next: (result) => {
+        this.importing.set(false);
+        this.actionSuccess.set(
+          `Imported ${result.regular_game_count || 0} regular-season games for ${result.division_count || 0} divisions.`
+        );
+        this.realtimeService.bump();
+        this.reload();
+      },
+      error: (error) => {
+        this.importing.set(false);
+        this.actionError.set(error?.error?.error || 'Could not import that standings workbook.');
+      },
+    });
   }
 
   generateSchedule(): void {

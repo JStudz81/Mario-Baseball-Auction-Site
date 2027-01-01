@@ -5,8 +5,34 @@
     <p class="lede">Track the current draft, your budget, and trades for this league and season.</p>
   </section>
 
+  <input
+    #standingsFile
+    class="file-input"
+    type="file"
+    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    (change)="onStandingsFile($event, standingsFile)"
+  />
+
+  @if (canImportStandings()) {
+    <section class="admin-bar">
+      <div>
+        <h3>Import standings and scores</h3>
+        <p>Upload the season standings workbook to save Main, Fantasy, and Noob records, weekly scores, and playoff results.</p>
+      </div>
+      <button type="button" (click)="standingsFile.click()" [disabled]="importing()">
+        {{ importing() ? 'Importing…' : 'Upload standings' }}
+      </button>
+    </section>
+  }
+
   @if (loadError()) {
     <p class="error">{{ loadError() }}</p>
+  }
+  @if (actionError()) {
+    <p class="error">{{ actionError() }}</p>
+  }
+  @if (actionSuccess()) {
+    <p class="success">{{ actionSuccess() }}</p>
   }
 
   <section class="cards">
@@ -94,11 +120,60 @@
   <section class="panel">
     <div class="panel-head">
       <h3>Standings</h3>
-      <p>Regular-season record, runs, and streak for this league. Top 5 make the playoffs. Records update when scores are recorded.</p>
+      @if (summary()?.archived) {
+        <p>Archived regular-season record, points or runs, and streak for this league.</p>
+      } @else {
+        <p>Regular-season record, runs, and streak for this league. Top 5 make the playoffs. Records update when scores are recorded.</p>
+      }
     </div>
 
-    @if (standings().length === 0) {
-      <p class="empty">No teams are registered in this league yet.</p>
+    @if (standingsDivisions().length > 1) {
+      @for (division of standingsDivisions(); track division.id) {
+        <div class="division-block">
+          <h4>{{ division.label }}</h4>
+          <div class="standings-wrap">
+            <table class="standings-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Team</th>
+                  <th>Record</th>
+                  <th>RF</th>
+                  <th>RA</th>
+                  <th>RD</th>
+                  <th>Streak</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of division.standings; track row.manager_id) {
+                  <tr [class.playoff-line]="row.rank === 5 && division.standings.length > 5">
+                    <td>{{ row.rank }}</td>
+                    <td>
+                      <strong>{{ teamLabel(row) }}</strong>
+                      @if (row.team && row.team !== row.name) {
+                        <span class="manager-name">{{ row.name }}</span>
+                      }
+                    </td>
+                    <td>{{ recordLabel(row) }}</td>
+                    <td>{{ row.runs_for }}</td>
+                    <td>{{ row.runs_against }}</td>
+                    <td>{{ runDiffLabel(row) }}</td>
+                    <td>{{ row.streak || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    } @else if (standings().length === 0) {
+      <p class="empty">
+        @if (canImportStandings()) {
+          Upload the standings workbook to archive records and scores for this season.
+        } @else {
+          No teams are registered in this league yet.
+        }
+      </p>
     } @else {
       <div class="standings-wrap">
         <table class="standings-table">
@@ -119,7 +194,7 @@
                 <td>{{ row.rank }}</td>
                 <td>
                   <strong>{{ teamLabel(row) }}</strong>
-                  @if (row.team) {
+                  @if (row.team && row.team !== row.name) {
                     <span class="manager-name">{{ row.name }}</span>
                   }
                 </td>
@@ -139,7 +214,7 @@
             <span class="standing-rank">{{ row.rank }}</span>
             <div class="standing-team">
               <strong>{{ teamLabel(row) }}</strong>
-              @if (row.team) {
+              @if (row.team && row.team !== row.name) {
                 <span class="manager-name">{{ row.name }}</span>
               }
             </div>
@@ -157,7 +232,7 @@
       <p>Trades update rosters and do not rewrite auction results.</p>
     </div>
 
-    @if (currentUser()?.is_admin) {
+    @if (currentUser()?.is_admin && leagueSeason.isCurrentSeason()) {
       <form class="trade-form" (ngSubmit)="recordTrade()">
         <label>
           From team

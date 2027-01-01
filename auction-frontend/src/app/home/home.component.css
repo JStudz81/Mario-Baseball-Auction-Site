@@ -223,6 +223,55 @@ h2, h3 {
   }
 }
 
+.file-input {
+  display: none;
+}
+
+.admin-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  background: #fffdf8;
+  border: 1px solid #eadfce;
+  border-radius: 12px;
+  padding: 1rem 1.1rem;
+}
+
+.admin-bar h3 {
+  margin: 0 0 0.3rem;
+}
+
+.admin-bar p {
+  margin: 0;
+  color: #5c4e47;
+}
+
+.admin-bar button {
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-radius: 6px;
+  background: #c4553a;
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.admin-bar button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.division-block {
+  margin-top: 1rem;
+}
+
+.division-block h4 {
+  margin: 0 0 0.4rem;
+}
+
 .error {
   color: #9b2c2c;
   background: #fde8e8;

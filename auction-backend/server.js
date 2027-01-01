@@ -7,7 +7,7 @@ const {
   resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason, ensureBudgetForManager,
   getSchedule, generateLeagueSchedule, recordScheduleScore,
   getScheduleBoxScore, uploadScheduleBoxScore, getLeaguePlayerStats, getPlayerSeasonStats,
-  getPlayoffs, startPlayoffs, recordPlayoffScore, getSeasonArchive, importSeasonArchive, DEFAULT_SEASON_ID,
+  getPlayoffs, startPlayoffs, recordPlayoffScore, getSeasonArchive, importSeasonArchive, importSeasonWorkbook, DEFAULT_SEASON_ID,
 } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
@@ -502,9 +502,9 @@ app.post(
     try {
       const payload = Buffer.isBuffer(req.body) ? req.body : req.body;
       if (!payload || (Buffer.isBuffer(payload) && payload.length === 0)) {
-        return res.status(400).json({ error: 'Choose a Fantasy season workbook to import.' });
+        return res.status(400).json({ error: 'Choose a season stats or standings workbook to import.' });
       }
-      const result = await importSeasonArchive({
+      const result = await importSeasonWorkbook({
         leagueId: leagueFrom(req),
         seasonId: seasonFrom(req),
         payload,

@@ -301,6 +301,28 @@ h2, h3 {
   color: #5c4e47;
 }
 
+.division-block {
+  margin-top: 1rem;
+}
+
+.division-block h4 {
+  margin: 0 0 0.35rem;
+}
+
+.archive-games {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+}
+
+.archive-games li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid #efe6d8;
+}
+
 .error {
   color: #9b2c2c;
   background: #fde8e8;

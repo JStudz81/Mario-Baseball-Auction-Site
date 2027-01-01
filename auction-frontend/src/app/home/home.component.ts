@@ -2,7 +2,7 @@ import { Component, effect, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { DataService, HomeSummary, Manager, Player, StandingRow, Trade } from '../data-manager.service';
+import { DataService, HomeSummary, Manager, Player, StandingRow, StandingsDivision, Trade } from '../data-manager.service';
 import { AuthService } from '../services/auth.service';
 import { LeagueSeasonService } from '../services/league-season.service';
 import { RealtimeService } from '../services/realtime.service';
@@ -20,6 +20,9 @@ export class HomeComponent {
   rosterPlayers = signal<Player[]>([]);
   trades = signal<Trade[]>([]);
   loadError = signal('');
+  actionError = signal('');
+  actionSuccess = signal('');
+  importing = signal(false);
   tradeError = signal('');
   tradeSuccess = signal('');
   fromManagerId = signal('');
@@ -57,7 +60,7 @@ export class HomeComponent {
       error: () => this.loadError.set('Could not load the home page. Start the auction server and refresh.'),
     });
 
-    this.dataService.getManagersByLeague(league).subscribe({
+    this.dataService.getManagersByLeague(league, season).subscribe({
       next: (managers) => this.managers.set(managers || []),
     });
 
@@ -85,6 +88,45 @@ export class HomeComponent {
 
   standings(): StandingRow[] {
     return this.summary()?.standings || [];
+  }
+
+  standingsDivisions(): StandingsDivision[] {
+    return this.summary()?.standings_divisions || [];
+  }
+
+  canImportStandings(): boolean {
+    return Boolean(this.currentUser()?.is_admin) && !this.leagueSeason.isCurrentSeason();
+  }
+
+  onStandingsFile(event: Event, input: HTMLInputElement): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    const league = this.leagueSeason.selectedLeague();
+    const season = this.leagueSeason.selectedSeason();
+    if (!window.confirm(`Import ${file.name} as the ${season} standings and scores? This replaces any standings already saved for that season.`)) {
+      return;
+    }
+
+    this.importing.set(true);
+    this.actionError.set('');
+    this.actionSuccess.set('');
+    this.dataService.importSeasonArchive(league, season, file).subscribe({
+      next: (result) => {
+        this.importing.set(false);
+        this.actionSuccess.set(
+          `Imported standings for ${result.division_count || 0} divisions and ${result.regular_game_count || 0} regular-season games.`
+        );
+        this.realtimeService.bump();
+        this.reload();
+      },
+      error: (error) => {
+        this.importing.set(false);
+        this.actionError.set(error?.error?.error || 'Could not import that standings workbook.');
+      },
+    });
   }
 
   teamLabel(row: StandingRow): string {

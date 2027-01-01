@@ -370,6 +370,57 @@ function parseSeasonArchiveWorkbook(buffer, players = PLAYERS) {
   };
 }
 
+const STAR_MANAGERS = new Set(['dawsun', 'trevor', 'jason', 'brandon', 'klim', 'jack', 'ty']);
+const LIGHTNING_MANAGERS = new Set(['adam', 'cobie', 'johnny', 'sean', 'bj', 'eddie']);
+
+function managerKey(name) {
+  return String(name || '').trim().toLowerCase();
+}
+
+const CLUB_KEYS = ['bombers', 'warriors', 'swingers', 'defenders', 'drifters', 'chasers'];
+
+function clubKey(value) {
+  const text = String(value || '').toLowerCase();
+  return CLUB_KEYS.find((key) => text.includes(key)) || '';
+}
+
+function parseIngameClub(name) {
+  const text = String(name || '').trim();
+  const match = /^(.*?)\s+-\s+(.*)$/.exec(text);
+  return {
+    club: match ? match[1].trim() : text,
+    owner: match ? match[2].trim() : text,
+    label: text,
+    key: clubKey(text),
+  };
+}
+
+function splitArchiveFantasyTeams(fantasyTeams) {
+  const teams = fantasyTeams || [];
+  if (teams.length !== 12) {
+    return null;
+  }
+  const star = [];
+  const lightning = [];
+  for (const team of teams) {
+    const key = managerKey(team.name);
+    if (STAR_MANAGERS.has(key)) {
+      star.push(team);
+    } else if (LIGHTNING_MANAGERS.has(key)) {
+      lightning.push(team);
+    } else {
+      return null;
+    }
+  }
+  if (star.length !== 6 || lightning.length !== 6) {
+    return null;
+  }
+  return [
+    { league_id: 'Fantasy', fantasy_teams: star },
+    { league_id: 'Noob', fantasy_teams: lightning },
+  ];
+}
+
 function parseSeasonArchivePayload(payload, players = PLAYERS) {
   if (Buffer.isBuffer(payload)) {
     return parseSeasonArchiveWorkbook(payload, players);
@@ -384,5 +435,8 @@ module.exports = {
   SeasonArchiveError,
   parseSeasonArchiveWorkbook,
   parseSeasonArchivePayload,
+  splitArchiveFantasyTeams,
+  clubKey,
+  parseIngameClub,
   slugName,
 };

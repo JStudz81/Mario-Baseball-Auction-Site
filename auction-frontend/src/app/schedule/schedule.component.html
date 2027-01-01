@@ -13,8 +13,10 @@
     @if (schedule(); as current) {
       <p>
         {{ current.regular_season_games }}-game regular season ·
-        {{ current.team_count }} managers ·
-        Top {{ current.playoff_teams }} make the playoffs
+        {{ current.team_count }} managers
+        @if (!current.archived) {
+          · Top {{ current.playoff_teams }} make the playoffs
+        }
       </p>
     }
   </header>
@@ -23,7 +25,27 @@
     <p class="error">{{ loadError() }}</p>
   }
 
-  @if (currentUser()?.is_admin) {
+  <input
+    #standingsFile
+    class="file-input"
+    type="file"
+    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    (change)="onStandingsFile($event, standingsFile)"
+  />
+
+  @if (canImportStandings()) {
+    <section class="admin-bar">
+      <div>
+        <h3>Import standings and scores</h3>
+        <p>Upload the season standings workbook to save this past season’s schedule, scores, and records.</p>
+      </div>
+      <button type="button" (click)="standingsFile.click()" [disabled]="importing()">
+        {{ importing() ? 'Importing…' : 'Upload standings' }}
+      </button>
+    </section>
+  }
+
+  @if (currentUser()?.is_admin && leagueSeason.isCurrentSeason()) {
     <section class="admin-bar">
       <div>
         <h3>{{ schedule()?.generated ? 'Regenerate schedule' : 'Generate schedule' }}</h3>
@@ -57,7 +79,11 @@
 
   @if (loaded() && schedule() && !schedule()?.generated) {
     <p class="empty">
-      No schedule has been generated for this league and season yet.
+      @if (canImportStandings()) {
+        Upload the standings workbook to archive this season’s schedule and scores.
+      } @else {
+        No schedule has been generated for this league and season yet.
+      }
       @if (schedule(); as current) {
         @if (current.manager_count !== current.team_count) {
           This league currently has {{ current.manager_count }} of {{ current.team_count }} managers.

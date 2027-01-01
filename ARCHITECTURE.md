@@ -126,8 +126,8 @@ The application follows a traditional client-server architecture:
 | GET | `/api/schedule/games/:id/box-score` | Character batting and pitching box score for a game |
 | GET | `/api/stats` | Season batting and pitching totals from uploaded box scores or an imported archive |
 | GET | `/api/stats/:playerId` | One player's season totals and game log |
-| GET | `/api/season-archive` | Whether a past season archive has been imported |
-| POST | `/api/season-archive` | Admin upload of a Fantasy season Excel workbook for a past season |
+| GET | `/api/season-archive` | Whether a past season stats or standings archive has been imported |
+| POST | `/api/season-archive` | Admin upload of a Fantasy/Noob stats workbook or the season standings workbook for a past season |
 
 ### Bid Operations (Planned)
 | Method | Endpoint | Description |
