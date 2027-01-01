@@ -5,6 +5,8 @@
 - [x] Drop down for league selection
 - [x] Drop down for the different seasons
   - This will allow us to track the different seasons' results w/o pulling the info into the history tab
+- Add a section for teams/manager to be able to import their team logo.
+  - The logo should display on the different pages on the site
 
 ## Home Page
 
@@ -32,6 +34,7 @@
 - [x] Properly update the bidding dialog if somebody bids while its open
 - [x] After a bid is placed, no other bid can be placed for 1 seconds, the timer resets back to 10 seconds if there are less than 10 seconds on the clock
 - [x] Increase the base time to 2 minutes
+- [ ] players need to be able to be traded for money during the draft
 
 ## Teams
 
@@ -41,6 +44,11 @@
   - [x] Captain
   - [x] Stadium
 - [x] Nice to have: Click in to see specific player's stats
+- [ ] Clickable player profiles: Clicking a player opens their individual statistics and history.
+- [ ] Team statistics: Display the team's combined batting and pitching statistics.
+- [ ] Roster transaction history: Show all trades, additions, and removals for that team.
+- [ ] Team history: Show previous seasons' records, playoff appearances, and championships.
+- [ ] Team comparison: Compare two teams' rosters and statistical performance.
 
 ### Schedule
 
@@ -48,6 +56,7 @@
 - [ ] Review past and future games as well
 - [ ] Have a drop down per week? Page will then display all games for that specific week
   - Would this pull in all leagues? Or just the league based on the main league drop down
+- Team schedule: Allow users to click a team and see its entire season schedule.
 
 ### Standings
 
@@ -56,6 +65,11 @@
 - [x] Runs against 
 - [x] Run difference 
 - [x] Nice to have: W and L streak
+- [ ] Games back: Display how far each team is behind the division or league leader.
+- [ ] Home and away records: Track performance based on where games are played.
+- [ ] Playoff positioning: Visually distinguish teams currently in playoff positions.
+- [ ] Clinching/elimination indicators: Show when a team has secured a playoff spot or been eliminated.
+- [ ] Standings history: View how standings changed from week to week.
 
 ### Stats
 
@@ -63,16 +77,25 @@
   - Season totals come from that league’s uploaded game stat sheets
 - [x] Nice to have: Filter and sort by different values
 - [ ] Advanced Analytics Area
+- [ ] ability to compare two or more players
 
 ### Playoffs
 
 - [x] Track current standing and have a bracket that can be interacted with to complete playoffs
   - This will need to track the scores of the game and display the different team logos
+- Playoff team profiles: Clicking a team shows its playoff record and results.
+- Playoff MVP: Allow the commissioner to designate a playoff MVP.
 
 ### History
 
 - [ ] Nice to have: Handled more as a leaderboard since we will have the different years as a drop down
   - This can show information like top 10 batting averages from a season, most HR in a season
+-     Season champions.
+-    We can have different sections for best season leaders and all time leaders
+-      We can also track different team and manager accomplishments 
+- [ ] Regular-season standings winners.
+- [ ] Playoff MVPs.
+- [ ] Draft's most expensive player.
 
 ## Draft — suggested features (unreviewed)
 
