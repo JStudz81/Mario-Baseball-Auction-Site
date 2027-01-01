@@ -1,0 +1,156 @@
+<div class="page">
+  <p class="back"><a routerLink="/schedule">Back to schedule</a></p>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+
+  @if (boxScore(); as box) {
+    <header class="page-head">
+      <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }} · Week {{ box.game.week }}</p>
+      <h2>
+        {{ teamLabel(box.game.away) }}
+        {{ box.game.away_score }}–{{ box.game.home_score }}
+        {{ teamLabel(box.game.home) }}
+      </h2>
+      <p>
+        {{ box.away_player_name || teamLabel(box.game.away) }} at {{ box.home_player_name || teamLabel(box.game.home) }}
+        @if (box.stadium) {
+          · {{ box.stadium }}
+        }
+        @if (box.innings_played) {
+          · {{ box.innings_played }} innings
+          @if (box.innings_selected && box.innings_selected !== box.innings_played) {
+            ({{ box.innings_selected }} scheduled)
+          }
+        }
+      </p>
+    </header>
+
+    <section class="scoreboard">
+      <div>
+        <p class="side-label">Away</p>
+        <h3>{{ teamLabel(box.game.away) }}</h3>
+        <p class="runs">{{ box.game.away_score }}</p>
+        <p>{{ box.away.totals.hits }} hits</p>
+      </div>
+      <div>
+        <p class="side-label">Home</p>
+        <h3>{{ teamLabel(box.game.home) }}</h3>
+        <p class="runs">{{ box.game.home_score }}</p>
+        <p>{{ box.home.totals.hits }} hits</p>
+      </div>
+    </section>
+
+    @for (side of [{ key: 'away', label: teamLabel(box.game.away), data: box.away }, { key: 'home', label: teamLabel(box.game.home), data: box.home }]; track side.key) {
+      <section class="sheet">
+        <h3>{{ side.label }} batting</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Player</th>
+                <th>AB</th>
+                <th>H</th>
+                <th>2B</th>
+                <th>3B</th>
+                <th>HR</th>
+                <th>RBI</th>
+                <th>BB</th>
+                <th>K</th>
+                <th>SB</th>
+                <th>Star</th>
+                <th>AVG</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of side.data.batting; track line.player_id) {
+                <tr>
+                  <td class="player">
+                    @if (line.player_image) {
+                      <img [src]="line.player_image" [alt]="line.player_name" />
+                    }
+                    <span>
+                      <a [routerLink]="['/stats', line.player_id]">{{ line.player_name }}</a>
+                      @if (line.is_captain) {
+                        <em>C</em>
+                      }
+                    </span>
+                  </td>
+                  <td>{{ line.at_bats }}</td>
+                  <td>{{ line.hits }}</td>
+                  <td>{{ line.doubles }}</td>
+                  <td>{{ line.triples }}</td>
+                  <td>{{ line.homeruns }}</td>
+                  <td>{{ line.rbi }}</td>
+                  <td>{{ line.walks }}</td>
+                  <td>{{ line.strikeouts }}</td>
+                  <td>{{ line.stolen_bases }}</td>
+                  <td>{{ line.star_hits }}</td>
+                  <td>{{ line.batting_average }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Totals</td>
+                <td>{{ side.data.totals.at_bats }}</td>
+                <td>{{ side.data.totals.hits }}</td>
+                <td>{{ side.data.totals.doubles }}</td>
+                <td>{{ side.data.totals.triples }}</td>
+                <td>{{ side.data.totals.homeruns }}</td>
+                <td>{{ side.data.totals.rbi }}</td>
+                <td>{{ side.data.totals.walks }}</td>
+                <td>{{ side.data.totals.strikeouts }}</td>
+                <td>{{ side.data.totals.stolen_bases }}</td>
+                <td>{{ side.data.totals.star_hits }}</td>
+                <td>{{ side.data.totals.batting_average }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <h3>{{ side.label }} pitching</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Pitcher</th>
+                <th>IP</th>
+                <th>H</th>
+                <th>R</th>
+                <th>ER</th>
+                <th>BB</th>
+                <th>K</th>
+                <th>HR</th>
+                <th>BF</th>
+                <th>Pitches</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of side.data.pitching; track line.player_id) {
+                <tr>
+                  <td class="player">
+                    @if (line.player_image) {
+                      <img [src]="line.player_image" [alt]="line.player_name" />
+                    }
+                    <a [routerLink]="['/stats', line.player_id]">{{ line.player_name }}</a>
+                  </td>
+                  <td>{{ line.innings_pitched }}</td>
+                  <td>{{ line.hits_allowed }}</td>
+                  <td>{{ line.runs_allowed }}</td>
+                  <td>{{ line.earned_runs }}</td>
+                  <td>{{ line.walks_allowed }}</td>
+                  <td>{{ line.strikeouts_pitched }}</td>
+                  <td>{{ line.hrs_allowed }}</td>
+                  <td>{{ line.batters_faced }}</td>
+                  <td>{{ line.pitches_thrown }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  }
+</div>

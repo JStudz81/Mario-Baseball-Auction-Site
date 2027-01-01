@@ -1,0 +1,126 @@
+<div class="page">
+  <header class="page-head">
+    <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
+    <h2>Player stats</h2>
+    <p>Season totals from uploaded game stat sheets for this league.</p>
+  </header>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+
+  @if (loaded() && !(stats()?.games_uploaded)) {
+    <p class="empty">Upload a game stat sheet from the schedule to start season stats.</p>
+  }
+
+  @if (stats()?.games_uploaded) {
+    <div class="toolbar">
+      <div class="views">
+        <button type="button" [class.active]="view() === 'batting'" (click)="setView('batting')">Batting</button>
+        <button type="button" [class.active]="view() === 'pitching'" (click)="setView('pitching')">Pitching</button>
+      </div>
+      <label>
+        Filter
+        <input
+          type="search"
+          [ngModel]="query()"
+          (ngModelChange)="query.set($event)"
+          placeholder="Player name"
+        />
+      </label>
+      <p>{{ stats()?.games_uploaded }} {{ stats()?.games_uploaded === 1 ? 'game' : 'games' }} uploaded</p>
+    </div>
+
+    <div class="table-wrap">
+      @if (view() === 'batting') {
+        <table>
+          <thead>
+            <tr>
+              <th><button type="button" (click)="sortBy('player_name', 'asc')">Player</button></th>
+              <th><button type="button" (click)="sortBy('games')">G</button></th>
+              <th><button type="button" (click)="sortBy('at_bats')">AB</button></th>
+              <th><button type="button" (click)="sortBy('hits')">H</button></th>
+              <th><button type="button" (click)="sortBy('doubles')">2B</button></th>
+              <th><button type="button" (click)="sortBy('triples')">3B</button></th>
+              <th><button type="button" (click)="sortBy('homeruns')">HR</button></th>
+              <th><button type="button" (click)="sortBy('rbi')">RBI</button></th>
+              <th><button type="button" (click)="sortBy('walks')">BB</button></th>
+              <th><button type="button" (click)="sortBy('strikeouts')">K</button></th>
+              <th><button type="button" (click)="sortBy('stolen_bases')">SB</button></th>
+              <th><button type="button" (click)="sortBy('star_hits')">Star</button></th>
+              <th><button type="button" (click)="sortBy('batting_average_value')">AVG</button></th>
+              <th><button type="button" (click)="sortBy('ops_value')">OPS</button></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (player of visiblePlayers(); track player.player_id) {
+              <tr>
+                <td class="player">
+                  @if (player.player_image) {
+                    <img [src]="player.player_image" [alt]="player.player_name" />
+                  }
+                  <a [routerLink]="['/stats', player.player_id]">{{ player.player_name }}</a>
+                </td>
+                <td>{{ player.games }}</td>
+                <td>{{ player.at_bats }}</td>
+                <td>{{ player.hits }}</td>
+                <td>{{ player.doubles }}</td>
+                <td>{{ player.triples }}</td>
+                <td>{{ player.homeruns }}</td>
+                <td>{{ player.rbi }}</td>
+                <td>{{ player.walks }}</td>
+                <td>{{ player.strikeouts }}</td>
+                <td>{{ player.stolen_bases }}</td>
+                <td>{{ player.star_hits }}</td>
+                <td>{{ player.batting_average }}</td>
+                <td>{{ player.ops }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <table>
+          <thead>
+            <tr>
+              <th><button type="button" (click)="sortBy('player_name', 'asc')">Pitcher</button></th>
+              <th><button type="button" (click)="sortBy('pitching_games')">G</button></th>
+              <th><button type="button" (click)="sortBy('outs_pitched')">IP</button></th>
+              <th><button type="button" (click)="sortBy('hits_allowed')">H</button></th>
+              <th><button type="button" (click)="sortBy('runs_allowed')">R</button></th>
+              <th><button type="button" (click)="sortBy('earned_runs')">ER</button></th>
+              <th><button type="button" (click)="sortBy('walks_allowed')">BB</button></th>
+              <th><button type="button" (click)="sortBy('strikeouts_pitched')">K</button></th>
+              <th><button type="button" (click)="sortBy('hrs_allowed')">HR</button></th>
+              <th><button type="button" (click)="sortBy('batters_faced')">BF</button></th>
+              <th><button type="button" (click)="sortBy('era_value', 'asc')">ERA</button></th>
+              <th><button type="button" (click)="sortBy('whip_value', 'asc')">WHIP</button></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (player of visiblePlayers(); track player.player_id) {
+              <tr>
+                <td class="player">
+                  @if (player.player_image) {
+                    <img [src]="player.player_image" [alt]="player.player_name" />
+                  }
+                  <a [routerLink]="['/stats', player.player_id]">{{ player.player_name }}</a>
+                </td>
+                <td>{{ player.pitching_games }}</td>
+                <td>{{ player.innings_pitched }}</td>
+                <td>{{ player.hits_allowed }}</td>
+                <td>{{ player.runs_allowed }}</td>
+                <td>{{ player.earned_runs }}</td>
+                <td>{{ player.walks_allowed }}</td>
+                <td>{{ player.strikeouts_pitched }}</td>
+                <td>{{ player.hrs_allowed }}</td>
+                <td>{{ player.batters_faced }}</td>
+                <td>{{ player.era }}</td>
+                <td>{{ player.whip }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+  }
+</div>

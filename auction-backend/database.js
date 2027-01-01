@@ -27,6 +27,20 @@ const {
   isBidLockedOut,
   bidCooldownRemainingMs,
 } = require('./auction-timer');
+const {
+  MAX_CHARACTER_ROSTER,
+  isCharacterRosterFull,
+  nextNominatorId,
+} = require('./auction-roster');
+const {
+  BoxScoreError,
+  parseGameStats,
+  presentLine,
+  sideFromLines,
+  aggregatePlayerStats,
+  emptySeasonStats,
+  presentSeasonStats,
+} = require('./box-score');
 
 const DEFAULT_SEASON_ID = '2027';
 
@@ -134,6 +148,7 @@ async function initDB() {
     PRIMARY KEY (season_id, league_id)
   )`);
   await ensureColumn('auction_sessions', 'last_bid_at', 'INTEGER');
+  await ensureColumn('auction_sessions', 'nominating_manager_id', 'TEXT');
 
   await run(`CREATE TABLE IF NOT EXISTS roster_slots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -193,6 +208,64 @@ async function initDB() {
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
   await run('CREATE INDEX IF NOT EXISTS idx_schedule_league_season_week ON schedule_games(league_id, season_id, week)');
+
+  await run(`CREATE TABLE IF NOT EXISTS game_box_scores (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    schedule_game_id INTEGER NOT NULL UNIQUE,
+    rio_game_id TEXT,
+    started_at TEXT,
+    ended_at TEXT,
+    stadium TEXT,
+    away_player_name TEXT,
+    home_player_name TEXT,
+    away_score INTEGER NOT NULL,
+    home_score INTEGER NOT NULL,
+    innings_selected INTEGER,
+    innings_played INTEGER,
+    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await run('CREATE INDEX IF NOT EXISTS idx_box_scores_league_season ON game_box_scores(league_id, season_id)');
+  await run(`CREATE TABLE IF NOT EXISTS game_box_score_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    box_score_id INTEGER NOT NULL,
+    side TEXT NOT NULL,
+    team_index INTEGER NOT NULL,
+    roster_id INTEGER NOT NULL,
+    char_id TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    is_captain INTEGER NOT NULL DEFAULT 0,
+    at_bats INTEGER NOT NULL,
+    hits INTEGER NOT NULL,
+    singles INTEGER NOT NULL,
+    doubles INTEGER NOT NULL,
+    triples INTEGER NOT NULL,
+    homeruns INTEGER NOT NULL,
+    bunts INTEGER NOT NULL,
+    sac_flys INTEGER NOT NULL,
+    strikeouts INTEGER NOT NULL,
+    walks INTEGER NOT NULL,
+    hit_by_pitch INTEGER NOT NULL,
+    rbi INTEGER NOT NULL,
+    stolen_bases INTEGER NOT NULL,
+    star_hits INTEGER NOT NULL,
+    was_pitcher INTEGER NOT NULL DEFAULT 0,
+    batters_faced INTEGER NOT NULL,
+    runs_allowed INTEGER NOT NULL,
+    earned_runs INTEGER NOT NULL,
+    walks_allowed INTEGER NOT NULL,
+    hits_allowed INTEGER NOT NULL,
+    hrs_allowed INTEGER NOT NULL,
+    pitches_thrown INTEGER NOT NULL,
+    stamina INTEGER NOT NULL,
+    strikeouts_pitched INTEGER NOT NULL,
+    star_pitches INTEGER NOT NULL,
+    big_plays INTEGER NOT NULL,
+    outs_pitched INTEGER NOT NULL,
+    UNIQUE (box_score_id, side, roster_id)
+  )`);
+  await run('CREATE INDEX IF NOT EXISTS idx_box_score_lines_box ON game_box_score_lines(box_score_id)');
 
   await run(`CREATE TABLE IF NOT EXISTS playoff_brackets (
     league_id TEXT NOT NULL,
@@ -464,6 +537,7 @@ function mapPlayerRow(row) {
     batting_order: row.batting_order == null ? null : Number(row.batting_order),
     source: row.source || null,
     kind: row.kind === 'stadium' ? 'stadium' : 'character',
+    patch_description: row.patch_description || null,
   };
 }
 
@@ -554,7 +628,8 @@ async function getPlayersForLeague(league_id = 'Main', season_id = DEFAULT_SEASO
             r.position AS position,
             r.is_captain AS is_captain,
             r.batting_order AS batting_order,
-            r.source AS source
+            r.source AS source,
+            pt.patch_description AS patch_description
      FROM players p
      LEFT JOIN bids b ON b.id = (
        SELECT id FROM bids
@@ -565,6 +640,7 @@ async function getPlayersForLeague(league_id = 'Main', season_id = DEFAULT_SEASO
      LEFT JOIN roster_slots r
        ON r.player_id = p.id AND r.league_id = ? AND r.season_id = ?
      LEFT JOIN managers m ON m.id = r.manager_id
+     LEFT JOIN patches pt ON pt.player_id = p.id
      WHERE COALESCE(p.kind, 'character') != 'stadium' OR lower(?) = 'main'
      ORDER BY CASE WHEN COALESCE(p.kind, 'character') = 'stadium' THEN 1 ELSE 0 END, p.name`,
     [league, season, league, season, league]
@@ -613,6 +689,95 @@ async function getManagerSpent(managerName, leagueId, seasonId, exceptPlayerId =
     [league, season, managerName, exceptPlayerId, exceptPlayerId]
   );
   return (Number(locked?.spent) || 0) + (Number(live?.spent) || 0);
+}
+
+async function getManagerCharacterCount(managerId, managerName, leagueId, seasonId, exceptPlayerId = null) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const locked = await get(
+    `SELECT COUNT(*) AS count
+     FROM roster_slots r
+     JOIN players p ON p.id = r.player_id
+     WHERE r.league_id = ? AND r.season_id = ? AND r.manager_id = ?
+       AND COALESCE(p.kind, 'character') != 'stadium'
+       AND (? IS NULL OR r.player_id != ?)`,
+    [league, season, managerId, exceptPlayerId, exceptPlayerId]
+  );
+  const live = await get(
+    `SELECT COUNT(*) AS count
+     FROM bids b
+     JOIN players p ON p.id = b.player_id
+     WHERE b.league_id = ?
+       AND b.season_id = ?
+       AND b.bidder = ?
+       AND COALESCE(p.kind, 'character') != 'stadium'
+       AND (? IS NULL OR b.player_id != ?)
+       AND b.id = (
+         SELECT MAX(id) FROM bids
+         WHERE league_id = b.league_id AND season_id = b.season_id AND player_id = b.player_id
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM roster_slots r
+         WHERE r.league_id = b.league_id AND r.season_id = b.season_id AND r.player_id = b.player_id
+       )`,
+    [league, season, managerName, exceptPlayerId, exceptPlayerId]
+  );
+  return (Number(locked?.count) || 0) + (Number(live?.count) || 0);
+}
+
+async function eligibleNominatorIds(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const managers = await getManagersByLeague(league);
+  const eligible = [];
+  for (const manager of managers) {
+    const count = await getManagerCharacterCount(manager.id, manager.name, league, season);
+    if (!isCharacterRosterFull(count)) {
+      eligible.push(manager.id);
+    }
+  }
+  return eligible;
+}
+
+async function setNominatingManager(leagueId, seasonId, managerId) {
+  await run(
+    `UPDATE auction_sessions
+     SET nominating_manager_id = ?
+     WHERE season_id = ? AND league_id = ?`,
+    [managerId || null, normalizeSeasonId(seasonId), normalizeLeagueId(leagueId)]
+  );
+}
+
+async function ensureNominatingManager(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const session = await getAuctionSession(league, season);
+  if (!session.nomination_enabled) {
+    return null;
+  }
+  const managers = await getManagersByLeague(league);
+  const eligible = await eligibleNominatorIds(league, season);
+  if (session.nominating_manager_id && eligible.some((id) => String(id) === String(session.nominating_manager_id))) {
+    return session.nominating_manager_id;
+  }
+  const nextId = nextNominatorId(managers, session.nominating_manager_id, eligible);
+  await setNominatingManager(league, season, nextId);
+  return nextId;
+}
+
+async function advanceNominatingManager(leagueId, seasonId) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const session = await getAuctionSession(league, season);
+  if (!session.nomination_enabled) {
+    await setNominatingManager(league, season, null);
+    return null;
+  }
+  const managers = await getManagersByLeague(league);
+  const eligible = await eligibleNominatorIds(league, season);
+  const nextId = nextNominatorId(managers, session.nominating_manager_id, eligible);
+  await setNominatingManager(league, season, nextId);
+  return nextId;
 }
 
 async function placeValidatedBid({ playerId, bidder, amount, leagueId = 'Main', seasonId = DEFAULT_SEASON_ID }) {
@@ -687,6 +852,16 @@ async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 
   if (spent + amount > cap) {
     const remaining = Math.max(0, cap - spent);
     throw new BidError(`${bidder} has $${remaining} left. This bid does not fit.`, 400);
+  }
+
+  if (!isStadium(player)) {
+    const rosterCount = await getManagerCharacterCount(manager.id, bidder, league, season, playerId);
+    if (isCharacterRosterFull(rosterCount)) {
+      throw new BidError(
+        `${bidder} already has a full roster of ${MAX_CHARACTER_ROSTER} characters (lineup plus bench).`,
+        400
+      );
+    }
   }
 
   const bid = await createBid(playerId, bidder, amount, league, season);
@@ -797,6 +972,7 @@ async function lockPlayer({ playerId, leagueId, seasonId }) {
          WHERE season_id = ? AND league_id = ?`,
         [season, league]
       );
+      await advanceNominatingManager(league, season);
     }
 
     return {
@@ -824,7 +1000,8 @@ async function lockDraft({ leagueId, seasonId }) {
   }
   await run(
     `UPDATE auction_sessions
-     SET status = 'locked', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL, last_bid_at = NULL
+     SET status = 'locked', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL,
+         last_bid_at = NULL, nominating_manager_id = NULL
      WHERE season_id = ? AND league_id = ?`,
     [season, league]
   );
@@ -1109,19 +1286,47 @@ async function setNominationMode({ leagueId, seasonId, enabled }) {
     `UPDATE auction_sessions
      SET nomination_enabled = ?,
          nominated_player_id = CASE WHEN ? = 1 THEN nominated_player_id ELSE NULL END,
-         nomination_ends_at = CASE WHEN ? = 1 THEN nomination_ends_at ELSE NULL END
+         nomination_ends_at = CASE WHEN ? = 1 THEN nomination_ends_at ELSE NULL END,
+         nominating_manager_id = CASE WHEN ? = 1 THEN nominating_manager_id ELSE NULL END
      WHERE season_id = ? AND league_id = ?`,
-    [enabled ? 1 : 0, enabled ? 1 : 0, enabled ? 1 : 0, season, league]
+    [enabled ? 1 : 0, enabled ? 1 : 0, enabled ? 1 : 0, enabled ? 1 : 0, season, league]
   );
+  if (enabled) {
+    await ensureNominatingManager(league, season);
+  }
   return getAuctionSession(league, season);
 }
 
-async function nominatePlayer({ leagueId, seasonId, playerId, seconds = NOMINATION_SECONDS }) {
+async function nominatePlayer({
+  leagueId,
+  seasonId,
+  playerId,
+  seconds = NOMINATION_SECONDS,
+  actorManagerId = null,
+  isAdmin = false,
+}) {
   const league = normalizeLeagueId(leagueId);
   const season = normalizeSeasonId(seasonId);
   const session = await getAuctionSession(league, season);
   if (session.status === 'locked') {
     throw new BidError('This draft is locked', 400);
+  }
+  if (session.nomination_enabled || !isAdmin) {
+    if (!isAdmin && !session.nomination_enabled) {
+      throw new BidError('Nomination mode is off', 400);
+    }
+    const turnId = await ensureNominatingManager(league, season);
+    if (!isAdmin) {
+      if (!actorManagerId) {
+        throw new BidError('No manager is linked to this account', 403);
+      }
+      if (!turnId) {
+        throw new BidError('Every manager already has a full roster', 400);
+      }
+      if (String(turnId) !== String(actorManagerId)) {
+        throw new BidError('It is not your turn to nominate', 403);
+      }
+    }
   }
   if (session.nominated_player_id) {
     throw new BidError('A player is already on the block', 400);
@@ -1148,18 +1353,23 @@ async function nominatePlayer({ leagueId, seasonId, playerId, seconds = NOMINATI
      WHERE season_id = ? AND league_id = ?`,
     [playerId, Date.now() + duration * 1000, season, league]
   );
+  await ensureNominatingManager(league, season);
   return getAuctionState(league, season);
 }
 
 async function clearNomination({ leagueId, seasonId }) {
   const league = normalizeLeagueId(leagueId);
   const season = normalizeSeasonId(seasonId);
+  const session = await getAuctionSession(league, season);
   await run(
     `UPDATE auction_sessions
      SET nominated_player_id = NULL, nomination_ends_at = NULL
      WHERE season_id = ? AND league_id = ?`,
     [season, league]
   );
+  if (session.nominated_player_id) {
+    await advanceNominatingManager(league, season);
+  }
   return getAuctionState(league, season);
 }
 
@@ -1197,6 +1407,17 @@ async function getAuctionState(leagueId, seasonId) {
   const remainingMs = session.nomination_ends_at
     ? Math.max(0, Number(session.nomination_ends_at) - Date.now())
     : 0;
+  const nominatingManagerId = session.nomination_enabled
+    ? await ensureNominatingManager(league, season)
+    : null;
+  const nominatingManager = nominatingManagerId
+    ? await get('SELECT id, name, team FROM managers WHERE id = ?', [nominatingManagerId])
+    : null;
+  const managers = await getManagersByLeague(league);
+  const rosterCounts = {};
+  for (const manager of managers) {
+    rosterCounts[manager.id] = await getManagerCharacterCount(manager.id, manager.name, league, season);
+  }
   return {
     season_id: season,
     league_id: league,
@@ -1211,6 +1432,10 @@ async function getAuctionState(leagueId, seasonId) {
     sold_count: playersForLeague.filter((player) => player.locked).length,
     remaining_count: playersForLeague.filter((player) => !player.locked).length,
     player_count: playersForLeague.length,
+    max_character_roster: MAX_CHARACTER_ROSTER,
+    nominating_manager_id: nominatingManager?.id || null,
+    nominating_manager_name: nominatingManager?.name || null,
+    roster_counts: rosterCounts,
   };
 }
 
@@ -1269,7 +1494,8 @@ async function clearBids(leagueId, seasonId) {
     await run('DELETE FROM trades WHERE league_id = ? AND season_id = ?', [league, season]);
     await run(
       `UPDATE auction_sessions
-       SET status = 'open', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL, last_bid_at = NULL
+       SET status = 'open', nomination_enabled = 0, nominated_player_id = NULL, nomination_ends_at = NULL,
+           last_bid_at = NULL, nominating_manager_id = NULL
        WHERE season_id = ? AND league_id = ?`,
       [season, league]
     );
@@ -1309,10 +1535,12 @@ async function getSchedule({ leagueId, seasonId }) {
   const rows = await all(
     `SELECT g.*,
             hm.name AS home_name, hm.team AS home_team, hm.color AS home_color,
-            am.name AS away_name, am.team AS away_team, am.color AS away_color
+            am.name AS away_name, am.team AS away_team, am.color AS away_color,
+            b.id AS box_score_id
      FROM schedule_games g
      LEFT JOIN managers hm ON hm.id = g.home_manager_id
      LEFT JOIN managers am ON am.id = g.away_manager_id
+     LEFT JOIN game_box_scores b ON b.schedule_game_id = g.id
      WHERE g.league_id = ? AND g.season_id = ?
      ORDER BY g.week, g.id`,
     [league, season]
@@ -1330,6 +1558,7 @@ async function getSchedule({ leagueId, seasonId }) {
       away: mapScheduleTeam(row, 'away'),
       home_score: row.home_score == null ? null : Number(row.home_score),
       away_score: row.away_score == null ? null : Number(row.away_score),
+      has_box_score: Boolean(row.box_score_id),
     });
   }
 
@@ -1367,6 +1596,350 @@ function wrapPlayoffError(error) {
     return new BidError(error.message, error.status);
   }
   return error;
+}
+
+function wrapBoxScoreError(error) {
+  if (error instanceof BidError) {
+    return error;
+  }
+  if (error instanceof BoxScoreError || error?.status) {
+    return new BidError(error.message, error.status || 400);
+  }
+  return error;
+}
+
+async function deleteBoxScoresForLeague(league, season) {
+  const boxes = await all(
+    'SELECT id FROM game_box_scores WHERE league_id = ? AND season_id = ?',
+    [league, season]
+  );
+  for (const box of boxes) {
+    await run('DELETE FROM game_box_score_lines WHERE box_score_id = ?', [box.id]);
+  }
+  await run('DELETE FROM game_box_scores WHERE league_id = ? AND season_id = ?', [league, season]);
+}
+
+async function loadScheduleGame(league, season, gameId) {
+  return get(
+    `SELECT g.*,
+            hm.name AS home_name, hm.team AS home_team, hm.color AS home_color,
+            am.name AS away_name, am.team AS away_team, am.color AS away_color
+     FROM schedule_games g
+     LEFT JOIN managers hm ON hm.id = g.home_manager_id
+     LEFT JOIN managers am ON am.id = g.away_manager_id
+     WHERE g.id = ? AND g.league_id = ? AND g.season_id = ?`,
+    [gameId, league, season]
+  );
+}
+
+function mapBoxScoreLine(row) {
+  return presentLine({
+    roster_id: Number(row.roster_id),
+    char_id: row.char_id,
+    player_id: row.player_id,
+    player_name: row.player_name || row.char_id,
+    player_image: row.player_image || '',
+    is_captain: Boolean(row.is_captain),
+    at_bats: Number(row.at_bats),
+    hits: Number(row.hits),
+    singles: Number(row.singles),
+    doubles: Number(row.doubles),
+    triples: Number(row.triples),
+    homeruns: Number(row.homeruns),
+    bunts: Number(row.bunts),
+    sac_flys: Number(row.sac_flys),
+    strikeouts: Number(row.strikeouts),
+    walks: Number(row.walks),
+    hit_by_pitch: Number(row.hit_by_pitch),
+    rbi: Number(row.rbi),
+    stolen_bases: Number(row.stolen_bases),
+    star_hits: Number(row.star_hits),
+    was_pitcher: Boolean(row.was_pitcher),
+    batters_faced: Number(row.batters_faced),
+    runs_allowed: Number(row.runs_allowed),
+    earned_runs: Number(row.earned_runs),
+    walks_allowed: Number(row.walks_allowed),
+    hits_allowed: Number(row.hits_allowed),
+    hrs_allowed: Number(row.hrs_allowed),
+    pitches_thrown: Number(row.pitches_thrown),
+    stamina: Number(row.stamina),
+    strikeouts_pitched: Number(row.strikeouts_pitched),
+    star_pitches: Number(row.star_pitches),
+    big_plays: Number(row.big_plays),
+    outs_pitched: Number(row.outs_pitched),
+  });
+}
+
+async function getScheduleBoxScore({ leagueId, seasonId, gameId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const game = await loadScheduleGame(league, season, gameId);
+  if (!game) {
+    throw new BidError('That schedule game was not found.', 404);
+  }
+
+  const box = await get(
+    'SELECT * FROM game_box_scores WHERE schedule_game_id = ? AND league_id = ? AND season_id = ?',
+    [gameId, league, season]
+  );
+  if (!box) {
+    throw new BidError('No box score has been uploaded for that game.', 404);
+  }
+
+  const lines = await all(
+    `SELECT l.*, p.name AS player_name, p.image AS player_image
+     FROM game_box_score_lines l
+     LEFT JOIN players p ON p.id = l.player_id
+     WHERE l.box_score_id = ?
+     ORDER BY l.side, l.roster_id`,
+    [box.id]
+  );
+
+  const mapped = lines.map(mapBoxScoreLine);
+  const awayLines = lines
+    .map((row, index) => ({ ...mapped[index], side: row.side }))
+    .filter((line) => line.side === 'away');
+  const homeLines = lines
+    .map((row, index) => ({ ...mapped[index], side: row.side }))
+    .filter((line) => line.side === 'home');
+
+  return {
+    league_id: league,
+    season_id: season,
+    game: {
+      id: game.id,
+      week: game.week,
+      home: mapScheduleTeam(game, 'home'),
+      away: mapScheduleTeam(game, 'away'),
+      home_score: game.home_score == null ? null : Number(game.home_score),
+      away_score: game.away_score == null ? null : Number(game.away_score),
+      has_box_score: true,
+    },
+    rio_game_id: box.rio_game_id,
+    started_at: box.started_at,
+    ended_at: box.ended_at,
+    stadium: box.stadium,
+    away_player_name: box.away_player_name,
+    home_player_name: box.home_player_name,
+    innings_selected: box.innings_selected == null ? null : Number(box.innings_selected),
+    innings_played: box.innings_played == null ? null : Number(box.innings_played),
+    uploaded_at: box.uploaded_at,
+    away: sideFromLines(awayLines),
+    home: sideFromLines(homeLines),
+  };
+}
+
+async function uploadScheduleBoxScore({ leagueId, seasonId, gameId, stats }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  if (await hasPlayoffBracket(league, season)) {
+    throw new BidError('Regular-season scores are locked because the playoffs have started.', 400);
+  }
+
+  const game = await loadScheduleGame(league, season, gameId);
+  if (!game) {
+    throw new BidError('That schedule game was not found.', 404);
+  }
+
+  let parsed;
+  try {
+    const catalog = await all("SELECT id, code, name, image FROM players WHERE COALESCE(kind, 'character') != 'stadium'");
+    parsed = parseGameStats(stats, catalog);
+  } catch (error) {
+    throw wrapBoxScoreError(error);
+  }
+
+  await withTransaction(async () => {
+    await run(
+      'UPDATE schedule_games SET home_score = ?, away_score = ? WHERE id = ?',
+      [parsed.homeScore, parsed.awayScore, gameId]
+    );
+
+    const existing = await get(
+      'SELECT id FROM game_box_scores WHERE schedule_game_id = ?',
+      [gameId]
+    );
+    if (existing) {
+      await run('DELETE FROM game_box_score_lines WHERE box_score_id = ?', [existing.id]);
+      await run('DELETE FROM game_box_scores WHERE id = ?', [existing.id]);
+    }
+
+    const inserted = await run(
+      `INSERT INTO game_box_scores (
+         league_id, season_id, schedule_game_id, rio_game_id, started_at, ended_at, stadium,
+         away_player_name, home_player_name, away_score, home_score, innings_selected, innings_played
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        league,
+        season,
+        gameId,
+        parsed.rioGameId,
+        parsed.startedAt,
+        parsed.endedAt,
+        parsed.stadium,
+        parsed.awayPlayerName,
+        parsed.homePlayerName,
+        parsed.awayScore,
+        parsed.homeScore,
+        parsed.inningsSelected,
+        parsed.inningsPlayed,
+      ]
+    );
+
+    for (const line of parsed.lines) {
+      await run(
+        `INSERT INTO game_box_score_lines (
+           box_score_id, side, team_index, roster_id, char_id, player_id, is_captain,
+           at_bats, hits, singles, doubles, triples, homeruns, bunts, sac_flys, strikeouts,
+           walks, hit_by_pitch, rbi, stolen_bases, star_hits, was_pitcher, batters_faced,
+           runs_allowed, earned_runs, walks_allowed, hits_allowed, hrs_allowed, pitches_thrown,
+           stamina, strikeouts_pitched, star_pitches, big_plays, outs_pitched
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          inserted.lastID,
+          line.side,
+          line.teamIndex,
+          line.rosterId,
+          line.charId,
+          line.playerId,
+          line.isCaptain ? 1 : 0,
+          line.atBats,
+          line.hits,
+          line.singles,
+          line.doubles,
+          line.triples,
+          line.homeruns,
+          line.bunts,
+          line.sacFlys,
+          line.strikeouts,
+          line.walks,
+          line.hitByPitch,
+          line.rbi,
+          line.stolenBases,
+          line.starHits,
+          line.wasPitcher ? 1 : 0,
+          line.battersFaced,
+          line.runsAllowed,
+          line.earnedRuns,
+          line.walksAllowed,
+          line.hitsAllowed,
+          line.hrsAllowed,
+          line.pitchesThrown,
+          line.stamina,
+          line.strikeoutsPitched,
+          line.starPitches,
+          line.bigPlays,
+          line.outsPitched,
+        ]
+      );
+    }
+  });
+
+  return {
+    schedule: await getSchedule({ leagueId: league, seasonId: season }),
+    box_score: await getScheduleBoxScore({ leagueId: league, seasonId: season, gameId }),
+  };
+}
+
+async function loadSeasonStatLines(league, season, playerId = null) {
+  const params = [league, season];
+  let playerFilter = '';
+  if (playerId) {
+    playerFilter = ' AND l.player_id = ?';
+    params.push(playerId);
+  }
+
+  return all(
+    `SELECT l.*,
+            p.name AS player_name, p.image AS player_image, p.code AS player_code,
+            b.schedule_game_id, b.stadium, b.rio_game_id,
+            g.week,
+            hm.name AS home_name, hm.team AS home_team,
+            am.name AS away_name, am.team AS away_team
+     FROM game_box_score_lines l
+     JOIN game_box_scores b ON b.id = l.box_score_id
+     JOIN schedule_games g ON g.id = b.schedule_game_id
+     LEFT JOIN players p ON p.id = l.player_id
+     LEFT JOIN managers hm ON hm.id = g.home_manager_id
+     LEFT JOIN managers am ON am.id = g.away_manager_id
+     WHERE b.league_id = ? AND b.season_id = ?${playerFilter}
+     ORDER BY g.week, g.id, l.roster_id`,
+    params
+  );
+}
+
+function teamLabelFromRow(row, side) {
+  if (side === 'home') {
+    return row.home_team || row.home_name || 'Home';
+  }
+  return row.away_team || row.away_name || 'Away';
+}
+
+async function getLeaguePlayerStats({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const lines = await loadSeasonStatLines(league, season);
+  const games = await get(
+    'SELECT COUNT(*) AS n FROM game_box_scores WHERE league_id = ? AND season_id = ?',
+    [league, season]
+  );
+  return {
+    league_id: league,
+    season_id: season,
+    games_uploaded: Number(games?.n) || 0,
+    players: aggregatePlayerStats(lines),
+  };
+}
+
+async function getPlayerSeasonStats({ leagueId, seasonId, playerId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const player = await get(
+    "SELECT id, code, name, image, kind FROM players WHERE id = ?",
+    [playerId]
+  );
+  if (!player || player.kind === 'stadium') {
+    throw new BidError('That player was not found.', 404);
+  }
+
+  const lines = await loadSeasonStatLines(league, season, player.id);
+  const totals = lines.length
+    ? aggregatePlayerStats(lines)[0]
+    : presentSeasonStats(emptySeasonStats({
+      id: player.id,
+      name: player.name,
+      image: player.image,
+      code: player.code,
+    }));
+
+  return {
+    league_id: league,
+    season_id: season,
+    player: {
+      id: player.id,
+      name: player.name,
+      code: player.code,
+      image: player.image || '',
+    },
+    totals,
+    games: lines.map((row) => {
+      const line = presentLine({
+        ...mapBoxScoreLine(row),
+        roster_id: Number(row.roster_id),
+      });
+      const opponentSide = row.side === 'away' ? 'home' : 'away';
+      return {
+        game_id: row.schedule_game_id,
+        week: row.week,
+        side: row.side,
+        team: teamLabelFromRow(row, row.side),
+        opponent: teamLabelFromRow(row, opponentSide),
+        stadium: row.stadium,
+        batting: line,
+        pitching: line.was_pitcher ? line : null,
+      };
+    }),
+  };
 }
 
 function mapPlayoffTeam(manager, seed) {
@@ -1634,6 +2207,7 @@ async function generateLeagueSchedule({ leagueId, seasonId }) {
   const weeks = generateRegularSeasonSchedule(managers, gameCount);
 
   await withTransaction(async () => {
+    await deleteBoxScoresForLeague(league, season);
     await run('DELETE FROM schedule_games WHERE league_id = ? AND season_id = ?', [league, season]);
     for (const week of weeks) {
       for (const game of week.games) {
@@ -1656,5 +2230,6 @@ module.exports = {
   setRosterRole, setRosterLineup, recordTrade, getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination,
   getExpiredNominations, resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason,
   ensureBudgetForManager, getAuctionSession, getSchedule, generateLeagueSchedule, recordScheduleScore,
-  getPlayoffs, startPlayoffs, recordPlayoffScore, DEFAULT_SEASON_ID, NOMINATION_SECONDS,
+  getScheduleBoxScore, uploadScheduleBoxScore, getLeaguePlayerStats, getPlayerSeasonStats,
+  getPlayoffs, startPlayoffs, recordPlayoffScore, DEFAULT_SEASON_ID, NOMINATION_SECONDS, MAX_CHARACTER_ROSTER,
 };

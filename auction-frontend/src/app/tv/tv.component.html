@@ -1,0 +1,137 @@
+<div class="tv" [class.tv--urgent]="clockUrgent()" [class.tv--sold]="phase() === 'sold'">
+  <header class="tv-bar">
+    <div>
+      <p class="eyebrow">Draft TV</p>
+      <h2>{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</h2>
+    </div>
+    <p class="counts">
+      {{ auctionState()?.sold_count || 0 }} sold
+      · {{ auctionState()?.remaining_count || 0 }} left
+    </p>
+    <a routerLink="/auction" class="back-link">Back to auction</a>
+  </header>
+
+  @if (phase() === 'error') {
+    <p class="status-banner">{{ loadError() }}</p>
+  } @else if (phase() === 'loading') {
+    <p class="status-banner">Loading the draft board…</p>
+  } @else {
+    <section class="stage" [class.stage--live]="phase() === 'on-block'">
+      <div class="portrait-frame">
+        @if (featuredPlayer(); as player) {
+          @if (player.image) {
+            <img class="portrait" [src]="player.image" [alt]="player.name" />
+          } @else {
+            <div class="portrait portrait--empty" aria-hidden="true">{{ player.code }}</div>
+          }
+        } @else {
+          <div class="portrait portrait--empty" aria-hidden="true">MSB</div>
+        }
+      </div>
+
+      <div class="spotlight">
+        @switch (phase()) {
+          @case ('sold') {
+            <p class="kicker sold-kicker">Sold</p>
+            <h3>{{ soldFlash()?.player?.name }}</h3>
+            @if (isStadium(soldFlash()?.player)) {
+              <span class="badge badge-stadium">Stadium</span>
+            }
+            <p class="high-bid">
+              {{ soldFlash()?.winner }}
+              <strong>{{ soldFlash()?.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
+            </p>
+          }
+          @case ('unsold') {
+            <p class="kicker">No sale</p>
+            <h3>{{ unsoldPlayer()?.name }}</h3>
+            <p class="lede">This nomination ended without a sale. Waiting for the next player.</p>
+          }
+          @case ('on-block') {
+            <p class="kicker">On the block</p>
+            <p class="player-code">{{ nominatedPlayer()?.code }}</p>
+            <h3>{{ nominatedPlayer()?.name }}</h3>
+            @if (isStadium(nominatedPlayer())) {
+              <span class="badge badge-stadium">Stadium</span>
+            }
+            @if (nominatedPlayer()?.patch_description) {
+              <p class="lede">{{ nominatedPlayer()?.patch_description }}</p>
+            }
+            @if (nominatedPlayer()?.bidder) {
+              <p class="high-bid">
+                High bid · {{ nominatedPlayer()?.bidder }}
+                <strong>{{ nominatedPlayer()?.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
+              </p>
+            } @else {
+              <p class="high-bid">Opening bid is at least $1</p>
+            }
+            @if (bidCooldownMs() > 0) {
+              <p class="cooldown">Wait 1 second before the next bid</p>
+            }
+          }
+          @case ('waiting') {
+            <p class="kicker">Waiting</p>
+            <h3>Next nomination</h3>
+            <p class="lede">
+              @if (auctionState()?.nominating_manager_name; as nominator) {
+                {{ nominator }} nominates the next player.
+              } @else {
+                Waiting for the next nomination.
+              }
+            </p>
+          }
+          @case ('idle') {
+            <p class="kicker">Draft board</p>
+            <h3>Nomination mode is off</h3>
+            <p class="lede">Turn on nomination mode from the auction page to put a player on the block.</p>
+          }
+          @case ('locked') {
+            <p class="kicker">Draft complete</p>
+            <h3>The board is locked</h3>
+            <p class="lede">Winning bids are on each manager’s roster.</p>
+          }
+        }
+      </div>
+
+      @if (phase() === 'on-block') {
+        <div class="clock-panel">
+          <p class="clock-label">Time left</p>
+          <p class="clock">{{ remainingClock() }}</p>
+        </div>
+      }
+    </section>
+
+    <section class="bids" aria-live="polite">
+      <p class="section-label">Recent bids</p>
+      @if (phase() === 'on-block' && recentBids().length > 0) {
+        <ol class="bid-trail">
+          @for (bid of recentBids(); track bid.id) {
+            <li>
+              <span>{{ bid.bidder }}</span>
+              <strong>{{ bid.amount | currency:'USD':'symbol':'1.0-0' }}</strong>
+            </li>
+          }
+        </ol>
+      } @else if (phase() === 'on-block') {
+        <p class="lede">No bids yet.</p>
+      } @else {
+        <p class="lede">Bids appear here while a player is on the block.</p>
+      }
+    </section>
+  }
+
+  <section class="budgets">
+    <p class="section-label">Budget left</p>
+    <ul class="budget-grid">
+      @for (manager of managersInLeague(); track manager.id) {
+        <li class="budget-card" [class.budget-card--lead]="isHighBidder(manager.name)">
+          <span class="budget-name">{{ manager.name }}</span>
+          @if (manager.team) {
+            <span class="budget-team">{{ manager.team }}</span>
+          }
+          <strong class="budget-left">{{ remainingBudget(manager.name) | currency:'USD':'symbol':'1.0-0' }}</strong>
+        </li>
+      }
+    </ul>
+  </section>
+</div>

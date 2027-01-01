@@ -241,6 +241,47 @@ body {
   z-index: 1000;
 }
 
+.toast-stack {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  z-index: 1000;
+}
+
+.toast--outbid {
+  position: static;
+  width: min(22rem, calc(100vw - 2rem));
+  border: 2px solid #c4553a;
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(70, 36, 18, 0.18);
+}
+
+.toast-title {
+  margin: 0 0 0.35rem;
+  font-family: 'Lilita One', cursive;
+  font-size: 1.15rem;
+  color: #c4553a;
+}
+
+.toast-body {
+  margin: 0 0 0.7rem;
+  font-weight: 700;
+}
+
+.toast-dismiss {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid #c4553a;
+  border-radius: 8px;
+  background: #fff;
+  color: #c4553a;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .top {

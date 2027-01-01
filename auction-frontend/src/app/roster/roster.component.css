@@ -153,6 +153,13 @@
   font-weight: 800;
 }
 
+.stats-link {
+  color: #c4553a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
 .budget-left {
   color: #1f7a3a;
   font-weight: 800;

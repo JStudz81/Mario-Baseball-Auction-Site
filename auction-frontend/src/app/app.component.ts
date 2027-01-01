@@ -1,15 +1,17 @@
 import { Component } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { BidService } from './services/bid.service';
 import { AuthService } from './services/auth.service';
 import { LeagueSeasonService } from './services/league-season.service';
 import { RealtimeService } from './services/realtime.service';
+import { OutbidAlertService } from './services/outbid-alert.service';
 
 @Component({
   selector: 'app-root',
   styleUrl: './app.component.css',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule],
+  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, FormsModule],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
@@ -20,7 +22,8 @@ export class AppComponent {
     private bidService: BidService,
     public authService: AuthService,
     public leagueSeason: LeagueSeasonService,
-    private realtimeService: RealtimeService
+    private realtimeService: RealtimeService,
+    public outbidAlerts: OutbidAlertService
   ) {}
 
   logout(): void {

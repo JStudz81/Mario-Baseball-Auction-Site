@@ -40,7 +40,7 @@
   - [x] Position
   - [x] Captain
   - [x] Stadium
-- [ ] Nice to have: Click in to see specific player's stats
+- [x] Nice to have: Click in to see specific player's stats
 
 ### Schedule
 
@@ -59,9 +59,9 @@
 
 ### Stats
 
-- [ ] Concatenation of all players' current stats
-  - This information would be the same for all leagues
-- [ ] Nice to have: Filter and sort by different values
+- [x] Concatenation of all players' current stats
+  - Season totals come from that league’s uploaded game stat sheets
+- [x] Nice to have: Filter and sort by different values
 - [ ] Advanced Analytics Area
 
 ### Playoffs
@@ -73,3 +73,83 @@
 
 - [ ] Nice to have: Handled more as a leaderboard since we will have the different years as a drop down
   - This can show information like top 10 batting averages from a season, most HR in a season
+
+## Draft — suggested features (unreviewed)
+
+These ideas have not been reviewed yet.
+
+### Already on the plan
+
+- [ ] Player detail page
+  - Click a character from Teams, Roster, Auction, or Draft Results
+  - Show patch notes, chemistry, stats, and which team currently holds them
+- [ ] League stats page
+  - Sortable/filterable table of every character’s season stats
+  - Same numbers across leagues if they come from the same games
+- [ ] Season history / leaderboard
+  - Top batting averages, most HR, best pitching
+  - Championships by year, using the season dropdown
+
+### Auction night
+
+- [x] Patch notes on auction cards
+- [x] Outbid alerts
+  - Toast or sound when someone takes a player you were holding
+- [x] Draft TV view
+  - Big-screen page with the nominated player, timer, high bid, and remaining budgets
+- [x] Manager nomination order
+  - Managers take turns putting players on the block instead of admin-only nominations
+- [ ] Pause / extend timer
+- [x] Max roster size
+  - Block bids once a team has a full lineup plus bench
+- [ ] Undo last bid
+- [ ] Export draft results
+  - CSV of winning bids
+
+### After the draft
+
+- [ ] Free agency / waivers
+  - Undrafted characters become a pool
+  - Managers can claim, drop, or swap with remaining budget
+- [ ] Multi-player trades
+  - Two-for-one or player-plus-player deals
+  - Optional both-sides confirmation
+- [ ] Lineup lock
+  - Freeze batting order and field spots when a week’s games start
+- [ ] Home stadium on the schedule
+  - Main league already drafts stadiums; games could show which park is used
+
+### Season play
+
+- [x] Box scores
+  - Character-level game stats (hits, HR, strikeouts) instead of only team scores
+- [ ] Manager score reporting
+  - One manager enters a score, the opponent confirms, then it posts
+- [ ] Head-to-head records
+- [ ] Consolation game
+  - A 6th-place game for the team that misses the playoffs
+- [ ] Playoff series
+  - Best-of-3 instead of a single game
+
+### League admin
+
+- [ ] Create the next season in the UI
+- [ ] Keeper rules
+  - Carry a few players into the next auction at last year’s price plus a bump
+- [ ] Commissioner tools
+  - Edit team names, reassign a manager, promote another admin, adjust a budget
+- [ ] Account recovery
+  - Password change and reset
+  - Team name edit after registration
+- [ ] League chat or announcements
+
+### Quality of life
+
+- [ ] Filters on the auction board
+  - Unsold only, stadiums only, characters with patches, characters still available
+- [ ] My matchup this week
+  - Home highlights the signed-in manager’s game
+- [ ] Mobile lineup editing
+  - Tap-to-assign as a phone-friendly option for drag-and-drop
+- [ ] Draft recap page
+  - Most expensive player, biggest bargain, leftover budget by team

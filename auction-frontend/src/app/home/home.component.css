@@ -114,6 +114,11 @@ h2, h3 {
   font-weight: 700;
 }
 
+.matchup-list a.score {
+  color: #c4553a;
+  text-decoration: none;
+}
+
 .standings-wrap {
   overflow-x: auto;
   margin-top: 0.8rem;

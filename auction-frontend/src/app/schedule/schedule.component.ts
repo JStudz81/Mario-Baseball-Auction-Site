@@ -1,6 +1,7 @@
 import { Component, computed, effect, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { DataService, LeagueSchedule, ScheduleGame, ScheduleWeek } from '../data-manager.service';
 import { AuthService } from '../services/auth.service';
 import { LeagueSeasonService } from '../services/league-season.service';
@@ -14,7 +15,7 @@ interface ScoreDraft {
 @Component({
   selector: 'app-schedule',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './schedule.component.html',
   styleUrl: './schedule.component.css',
 })
@@ -27,6 +28,8 @@ export class ScheduleComponent {
   loaded = signal(false);
   generating = signal(false);
   savingGameId = signal<number | null>(null);
+  uploadingGameId = signal<number | null>(null);
+  pendingUploadGame = signal<ScheduleGame | null>(null);
   scoreDrafts = signal<Record<number, ScoreDraft>>({});
   currentUser: AuthService['currentUser'];
   private weekContext = '';
@@ -147,6 +150,76 @@ export class ScheduleComponent {
         this.actionError.set(error?.error?.error || 'Could not save that score.');
       },
     });
+  }
+
+  canUploadStats(): boolean {
+    return Boolean(this.currentUser()?.is_admin) && !this.schedule()?.scores_locked;
+  }
+
+  startUpload(game: ScheduleGame, input: HTMLInputElement): void {
+    if (!this.canUploadStats() || this.uploadingGameId()) {
+      return;
+    }
+    this.pendingUploadGame.set(game);
+    input.value = '';
+    input.click();
+  }
+
+  onStatsFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    const game = this.pendingUploadGame();
+    this.pendingUploadGame.set(null);
+    if (!file || !game) {
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      let stats: unknown;
+      try {
+        stats = JSON.parse(String(reader.result || ''));
+      } catch {
+        this.actionError.set('That file is not valid JSON.');
+        this.actionSuccess.set('');
+        return;
+      }
+
+      const away = this.teamLabel(game.away);
+      const home = this.teamLabel(game.home);
+      if (!window.confirm(`Upload this stat sheet for ${away} at ${home} and post the score from the file?`)) {
+        return;
+      }
+
+      this.uploadingGameId.set(game.id);
+      this.actionError.set('');
+      this.actionSuccess.set('');
+      this.dataService.uploadBoxScore(
+        this.leagueSeason.selectedLeague(),
+        this.leagueSeason.selectedSeason(),
+        game.id,
+        stats
+      ).subscribe({
+        next: (result) => {
+          this.schedule.set(result.schedule);
+          this.syncDrafts(result.schedule);
+          this.uploadingGameId.set(null);
+          this.actionSuccess.set(
+            `Box score saved. ${this.teamLabel(game.away)} ${result.box_score.game.away_score}–${result.box_score.game.home_score} ${this.teamLabel(game.home)}.`
+          );
+          this.realtimeService.bump();
+        },
+        error: (error) => {
+          this.uploadingGameId.set(null);
+          this.actionError.set(error?.error?.error || 'Could not upload that stat sheet.');
+        },
+      });
+    };
+    reader.onerror = () => {
+      this.actionError.set('Could not read that file.');
+      this.actionSuccess.set('');
+    };
+    reader.readAsText(file);
   }
 
   generateSchedule(): void {

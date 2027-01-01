@@ -121,6 +121,11 @@ The application follows a traditional client-server architecture:
 | GET | `/leagues` | List leagues |
 | GET | `/managers` | List managers/teams |
 | GET | `/patches` | Get player patches |
+| GET | `/api/schedule` | Regular-season schedule and scores |
+| POST | `/api/schedule/games/:id/box-score` | Admin upload of a decoded game stat sheet; also posts the score |
+| GET | `/api/schedule/games/:id/box-score` | Character batting and pitching box score for a game |
+| GET | `/api/stats` | Season batting and pitching totals from uploaded box scores |
+| GET | `/api/stats/:playerId` | One player's season totals and game log |
 
 ### Bid Operations (Planned)
 | Method | Endpoint | Description |

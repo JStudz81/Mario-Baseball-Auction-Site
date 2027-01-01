@@ -25,6 +25,7 @@ export interface Player {
   holder?: string | null;
   history?: BidHistoryItem[];
   kind?: 'character' | 'stadium' | string;
+  patch_description?: string | null;
 }
 
 export interface BidHistoryItem {
@@ -76,6 +77,10 @@ export interface AuctionState {
   sold_count: number;
   remaining_count: number;
   player_count: number;
+  max_character_roster: number;
+  nominating_manager_id: string | null;
+  nominating_manager_name: string | null;
+  roster_counts: Record<string, number>;
 }
 
 export interface Trade {
@@ -150,6 +155,162 @@ export interface ScheduleGame {
   away: ScheduleTeam;
   home_score: number | null;
   away_score: number | null;
+  has_box_score?: boolean;
+}
+
+export interface BoxScoreLine {
+  roster_id: number;
+  char_id: string;
+  player_id: string;
+  player_name: string;
+  player_image: string;
+  is_captain: boolean;
+  at_bats: number;
+  hits: number;
+  singles: number;
+  doubles: number;
+  triples: number;
+  homeruns: number;
+  bunts: number;
+  sac_flys: number;
+  strikeouts: number;
+  walks: number;
+  hit_by_pitch: number;
+  rbi: number;
+  stolen_bases: number;
+  star_hits: number;
+  batting_average: string;
+  was_pitcher: boolean;
+  batters_faced: number;
+  runs_allowed: number;
+  earned_runs: number;
+  walks_allowed: number;
+  hits_allowed: number;
+  hrs_allowed: number;
+  pitches_thrown: number;
+  stamina: number;
+  strikeouts_pitched: number;
+  star_pitches: number;
+  big_plays: number;
+  outs_pitched: number;
+  innings_pitched: string;
+}
+
+export interface BoxScoreSide {
+  batting: BoxScoreLine[];
+  pitching: BoxScoreLine[];
+  totals: {
+    at_bats: number;
+    hits: number;
+    doubles: number;
+    triples: number;
+    homeruns: number;
+    rbi: number;
+    walks: number;
+    strikeouts: number;
+    stolen_bases: number;
+    star_hits: number;
+    batting_average: string;
+  };
+}
+
+export interface GameBoxScore {
+  league_id: string;
+  season_id: string;
+  game: ScheduleGame;
+  rio_game_id: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  stadium: string | null;
+  away_player_name: string | null;
+  home_player_name: string | null;
+  innings_selected: number | null;
+  innings_played: number | null;
+  uploaded_at: string | null;
+  away: BoxScoreSide;
+  home: BoxScoreSide;
+}
+
+export interface BoxScoreUploadResult {
+  schedule: LeagueSchedule;
+  box_score: GameBoxScore;
+}
+
+export interface PlayerSeasonStats {
+  player_id: string;
+  player_name: string;
+  player_image: string;
+  char_id: string;
+  games: number;
+  at_bats: number;
+  hits: number;
+  singles: number;
+  doubles: number;
+  triples: number;
+  homeruns: number;
+  bunts: number;
+  sac_flys: number;
+  strikeouts: number;
+  walks: number;
+  hit_by_pitch: number;
+  rbi: number;
+  stolen_bases: number;
+  star_hits: number;
+  pitching_games: number;
+  batters_faced: number;
+  runs_allowed: number;
+  earned_runs: number;
+  walks_allowed: number;
+  hits_allowed: number;
+  hrs_allowed: number;
+  pitches_thrown: number;
+  strikeouts_pitched: number;
+  star_pitches: number;
+  outs_pitched: number;
+  batting_average: string;
+  on_base: string;
+  slugging: string;
+  ops: string;
+  batting_average_value: number | null;
+  on_base_value: number | null;
+  slugging_value: number | null;
+  ops_value: number | null;
+  innings_pitched: string;
+  era: string;
+  whip: string;
+  era_value: number | null;
+  whip_value: number | null;
+}
+
+export interface LeaguePlayerStats {
+  league_id: string;
+  season_id: string;
+  games_uploaded: number;
+  players: PlayerSeasonStats[];
+}
+
+export interface PlayerStatGame {
+  game_id: number;
+  week: number;
+  side: string;
+  team: string;
+  opponent: string;
+  stadium: string | null;
+  batting: BoxScoreLine;
+  pitching: BoxScoreLine | null;
+}
+
+export interface PlayerStatsDetail {
+  league_id: string;
+  season_id: string;
+  player: {
+    id: string;
+    name: string;
+    code: string;
+    image: string;
+  };
+  totals: PlayerSeasonStats;
+  games: PlayerStatGame[];
 }
 
 export interface ScheduleWeek {
@@ -326,6 +487,34 @@ export class DataService {
     );
   }
 
+  getBoxScore(leagueId: string, seasonId: string, gameId: number): Observable<GameBoxScore> {
+    return this.http.get<GameBoxScore>(
+      `${this.apiUrl}/api/schedule/games/${gameId}/box-score?${this.scope(leagueId, seasonId)}`
+    );
+  }
+
+  uploadBoxScore(
+    leagueId: string,
+    seasonId: string,
+    gameId: number,
+    stats: unknown
+  ): Observable<BoxScoreUploadResult> {
+    return this.http.post<BoxScoreUploadResult>(
+      `${this.apiUrl}/api/schedule/games/${gameId}/box-score?${this.scope(leagueId, seasonId)}`,
+      stats
+    );
+  }
+
+  getLeaguePlayerStats(leagueId: string, seasonId: string): Observable<LeaguePlayerStats> {
+    return this.http.get<LeaguePlayerStats>(`${this.apiUrl}/api/stats?${this.scope(leagueId, seasonId)}`);
+  }
+
+  getPlayerSeasonStats(leagueId: string, seasonId: string, playerId: string): Observable<PlayerStatsDetail> {
+    return this.http.get<PlayerStatsDetail>(
+      `${this.apiUrl}/api/stats/${encodeURIComponent(playerId)}?${this.scope(leagueId, seasonId)}`
+    );
+  }
+
   getPlayoffs(leagueId: string, seasonId: string): Observable<PlayoffBracket> {
     return this.http.get<PlayoffBracket>(`${this.apiUrl}/api/playoffs?${this.scope(leagueId, seasonId)}`);
   }
@@ -448,6 +637,7 @@ export class DataService {
       is_captain: Boolean(player.is_captain),
       batting_order: player.batting_order == null ? null : Number(player.batting_order),
       kind: player.kind === 'stadium' ? 'stadium' : 'character',
+      patch_description: player.patch_description || null,
     };
   }
 }

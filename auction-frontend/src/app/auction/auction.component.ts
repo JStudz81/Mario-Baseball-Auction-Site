@@ -2,7 +2,7 @@ import { Component, signal, computed, untracked, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DataService } from '../data-manager.service';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import type { Manager, Player, BudgetItem, AuctionState } from '../data-manager.service';
 import { AuthService } from '../services/auth.service';
@@ -14,7 +14,7 @@ export type { Player, BudgetItem };
 @Component({
   selector: 'app-auction',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   styleUrl: './auction.component.css',
   templateUrl: './auction.component.html'
 })
@@ -66,6 +66,28 @@ export class AuctionComponent {
       return null;
     }
     return this.remainingBudget(user.username);
+  });
+
+  myRosterCount = computed(() => {
+    const user = this.currentUser();
+    if (!user) {
+      return null;
+    }
+    return this.characterCount(user.username);
+  });
+
+  maxCharacterRoster = computed(() => this.auctionState()?.max_character_roster || 12);
+
+  isMyNominationTurn = computed(() => {
+    const user = this.currentUser();
+    const state = this.auctionState();
+    if (!user || !state?.nomination_enabled || state.nominated_player_id) {
+      return false;
+    }
+    if (user.is_admin) {
+      return true;
+    }
+    return Boolean(state.nominating_manager_name && state.nominating_manager_name === user.username);
   });
 
   constructor(
@@ -202,6 +224,34 @@ export class AuctionComponent {
     return this.capFor(managerName) - this.spentBy(managerName);
   }
 
+  characterCount(managerName: string): number {
+    return this.players().filter((player) => {
+      if (player.kind === 'stadium') {
+        return false;
+      }
+      if (player.locked) {
+        return player.owner === managerName;
+      }
+      return player.bidder === managerName;
+    }).length;
+  }
+
+  rosterFull(managerName: string, exceptPlayer?: Player): boolean {
+    const count = this.players().filter((player) => {
+      if (player.kind === 'stadium') {
+        return false;
+      }
+      if (exceptPlayer && String(player.id) === String(exceptPlayer.id)) {
+        return false;
+      }
+      if (player.locked) {
+        return player.owner === managerName;
+      }
+      return player.bidder === managerName;
+    }).length;
+    return count >= this.maxCharacterRoster();
+  }
+
   minimumBid(player: Player | undefined): number {
     return (Number(player?.amount) || 0) + 1;
   }
@@ -212,9 +262,36 @@ export class AuctionComponent {
       return false;
     }
     if (state?.nomination_enabled) {
-      return String(state.nominated_player_id) === String(player.id);
+      if (String(state.nominated_player_id) !== String(player.id)) {
+        return false;
+      }
+    }
+    const user = this.currentUser();
+    if (user && player.kind !== 'stadium' && player.bidder !== user.username && this.rosterFull(user.username, player)) {
+      return false;
     }
     return true;
+  }
+
+  myRosterBlocksBid(player: Player): boolean {
+    const user = this.currentUser();
+    return Boolean(
+      user &&
+      player.kind !== 'stadium' &&
+      player.bidder !== user.username &&
+      this.rosterFull(user.username, player)
+    );
+  }
+
+  canNominate(player: Player): boolean {
+    const state = this.auctionState();
+    if (!this.currentUser() || player.locked || state?.status === 'locked') {
+      return false;
+    }
+    if (!state?.nomination_enabled || state.nominated_player_id) {
+      return false;
+    }
+    return this.isMyNominationTurn();
   }
 
   showBidDialog(player: Player): void {
@@ -255,6 +332,10 @@ export class AuctionComponent {
     const remaining = this.capFor(user.username) - this.spentBy(user.username, player.id);
     if (bidAmount > remaining) {
       this.bidError.set(`${user.username} has $${Math.max(0, remaining)} left. This bid does not fit.`);
+      return;
+    }
+    if (player.kind !== 'stadium' && this.rosterFull(user.username, player)) {
+      this.bidError.set(`${user.username} already has a full roster of ${this.maxCharacterRoster()} characters.`);
       return;
     }
 

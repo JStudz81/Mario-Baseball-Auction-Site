@@ -1,7 +1,7 @@
 import { Component, signal, computed, untracked, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DataService } from '../data-manager.service';
 import type { Manager, Player, BudgetItem } from '../data-manager.service';
 import { AuthService } from '../services/auth.service';
@@ -26,7 +26,7 @@ const FIELD_LABELS: Record<FieldSpot, string> = {
 @Component({
   selector: 'app-roster',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   styleUrl: './roster.component.css',
   templateUrl: './roster.component.html'
 })

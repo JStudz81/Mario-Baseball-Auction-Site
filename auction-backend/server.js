@@ -6,6 +6,7 @@ const {
   getTrades, getDraftResults, setNominationMode, nominatePlayer, clearNomination, getExpiredNominations,
   resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason, ensureBudgetForManager,
   getSchedule, generateLeagueSchedule, recordScheduleScore,
+  getScheduleBoxScore, uploadScheduleBoxScore, getLeaguePlayerStats, getPlayerSeasonStats,
   getPlayoffs, startPlayoffs, recordPlayoffScore, DEFAULT_SEASON_ID,
 } = require('./database');
 const cors = require('cors');
@@ -47,7 +48,7 @@ function isAllowedOrigin(origin) {
 app.use(cors({
   origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
 }));
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(session({
   secret: JWT_SECRET,
   resave: false,
@@ -436,6 +437,56 @@ app.put('/api/schedule/games/:id/score', authenticate, requireAdmin, async (req,
   }
 });
 
+app.get('/api/schedule/games/:id/box-score', async (req, res) => {
+  try {
+    res.json(await getScheduleBoxScore({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      gameId: Number(req.params.id),
+    }));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching box score');
+  }
+});
+
+app.post('/api/schedule/games/:id/box-score', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const result = await uploadScheduleBoxScore({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      gameId: Number(req.params.id),
+      stats: req.body,
+    });
+    emitSync({ reason: 'score', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+    res.json(result);
+  } catch (error) {
+    sendError(res, error, 'Server error uploading box score');
+  }
+});
+
+app.get('/api/stats', async (req, res) => {
+  try {
+    res.json(await getLeaguePlayerStats({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    }));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching player stats');
+  }
+});
+
+app.get('/api/stats/:playerId', async (req, res) => {
+  try {
+    res.json(await getPlayerSeasonStats({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+      playerId: req.params.playerId,
+    }));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching player stats');
+  }
+});
+
 app.get('/api/playoffs', async (req, res) => {
   try {
     res.json(await getPlayoffs({
@@ -555,16 +606,25 @@ app.post('/api/auction/nomination-mode', authenticate, requireAdmin, async (req,
   }
 });
 
-app.post('/api/auction/nominate', authenticate, requireAdmin, async (req, res) => {
+app.post('/api/auction/nominate', authenticate, async (req, res) => {
   try {
     if (!req.body.player_id) {
       return res.status(400).json({ error: 'player_id is required' });
     }
+    if (!req.user.is_admin && !req.manager) {
+      return res.status(403).json({ error: 'No manager is linked to this account' });
+    }
+    const league = leagueFrom(req);
+    if (!req.user.is_admin && req.manager?.league_id && req.manager.league_id.toLowerCase() !== String(league).toLowerCase()) {
+      return res.status(403).json({ error: 'You can only nominate in your own league' });
+    }
     const state = await nominatePlayer({
-      leagueId: leagueFrom(req),
+      leagueId: league,
       seasonId: seasonFrom(req),
       playerId: req.body.player_id,
       seconds: req.body.seconds,
+      actorManagerId: req.manager?.id || null,
+      isAdmin: Boolean(req.user.is_admin),
     });
     emitSync({ reason: 'nominate', leagueId: leagueFrom(req), seasonId: seasonFrom(req), playerId: req.body.player_id });
     res.json(state);

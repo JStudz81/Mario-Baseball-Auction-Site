@@ -14,8 +14,10 @@
   <nav class="main-nav" aria-label="Primary">
     <a routerLink="/home" routerLinkActive="active">Home</a>
     <a routerLink="/auction" routerLinkActive="active">Auction</a>
+    <a routerLink="/tv" routerLinkActive="active">TV</a>
     <a routerLink="/teams" routerLinkActive="active">Teams</a>
     <a routerLink="/schedule" routerLinkActive="active">Schedule</a>
+    <a routerLink="/stats" routerLinkActive="active">Stats</a>
     <a routerLink="/playoffs" routerLinkActive="active">Playoffs</a>
     <a routerLink="/roster" routerLinkActive="active">Roster</a>
     <a routerLink="/results" routerLinkActive="active">Draft Results</a>
@@ -61,4 +63,15 @@
 @if (resetError) {
   <p class="header-error">{{ resetError }}</p>
 }
+<div class="toast-stack">
+  @for (alert of outbidAlerts.alerts(); track alert.playerId) {
+    <div class="toast toast--outbid" role="status">
+      <p class="toast-title">You've been outbid</p>
+      <p class="toast-body">
+        {{ alert.bidder }} took {{ alert.playerName }} for {{ alert.amount | currency:'USD':'symbol':'1.0-0' }}.
+      </p>
+      <button type="button" class="toast-dismiss" (click)="outbidAlerts.dismiss(alert.playerId)">Dismiss</button>
+    </div>
+  }
+</div>
 <router-outlet/>

@@ -12,6 +12,9 @@
       @if (myRemaining() !== null) {
         <p class="my-budget">Your budget left: <strong>{{ myRemaining() | currency:'USD':'symbol':'1.0-0' }}</strong></p>
       }
+      @if (myRosterCount() !== null) {
+        <p class="my-budget">Roster: <strong>{{ myRosterCount() }}/{{ maxCharacterRoster() }}</strong></p>
+      }
     } @else {
       <div class="user-info">
         <p class="user-label">Not logged in</p>
@@ -20,6 +23,7 @@
     }
 
     <button type="button" class="roster-link" (click)="navigateToRoster()">View roster</button>
+    <a class="roster-link tv-link" routerLink="/tv">Open TV view</a>
 
     <p class="status-line">
       Draft {{ auctionState()?.status || 'open' }}
@@ -38,6 +42,14 @@
           }
         } @else {
           <p class="user-note">Waiting for the next nomination</p>
+          @if (auctionState()?.nominating_manager_name; as nominator) {
+            <p class="nominated-name">{{ nominator }} nominates next</p>
+            @if (isMyNominationTurn() && !currentUser()?.is_admin) {
+              <p class="user-note">It's your turn. Nominate a player from the board.</p>
+            } @else if (currentUser()?.is_admin) {
+              <p class="user-note">You can nominate for the current manager.</p>
+            }
+          }
         }
       </div>
     }
@@ -104,6 +116,9 @@
             @if (isStadium(player)) {
               <span class="badge badge-stadium">Stadium</span>
             }
+            @if (player.patch_description) {
+              <p class="patch-note"><span class="badge badge-patch">Patch</span> {{ player.patch_description }}</p>
+            }
 
             @if (player.locked) {
               <div class="player-meta">
@@ -132,7 +147,9 @@
                 [disabled]="!canBid(player)"
                 (click)="showBidDialog(player)"
               >
-                @if (player.bidder) {
+                @if (myRosterBlocksBid(player)) {
+                  Roster full
+                } @else if (player.bidder) {
                   Raise bid — {{ player.amount | currency:'USD':'symbol':'1.0-0' }}
                 } @else {
                   Bid on {{ player.name }}
@@ -140,12 +157,12 @@
               </button>
             }
 
-            @if (currentUser()?.is_admin && !player.locked) {
+            @if (!player.locked && (canNominate(player) || (currentUser()?.is_admin && player.bidder))) {
               <div class="admin-card-actions">
-                @if (player.bidder) {
+                @if (currentUser()?.is_admin && player.bidder) {
                   <button type="button" class="mini-btn" (click)="lockPlayer(player)">Lock</button>
                 }
-                @if (auctionState()?.nomination_enabled && !auctionState()?.nominated_player_id) {
+                @if (canNominate(player)) {
                   <button type="button" class="mini-btn" (click)="nominate(player)">Nominate</button>
                 }
               </div>
@@ -170,6 +187,9 @@
         <h2 class="dialog-name">{{ selectedPlayer()?.name }}</h2>
         @if (isStadium(selectedPlayer())) {
           <span class="badge badge-stadium">Stadium</span>
+        }
+        @if (selectedPlayer()?.patch_description) {
+          <p class="patch-note"><span class="badge badge-patch">Patch</span> {{ selectedPlayer()?.patch_description }}</p>
         }
       </div>
     </div>

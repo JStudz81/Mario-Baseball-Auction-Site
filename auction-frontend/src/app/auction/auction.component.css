@@ -99,6 +99,13 @@
   background: #fbece8;
 }
 
+.tv-link {
+  display: block;
+  margin-top: -0.5rem;
+  text-align: center;
+  text-decoration: none;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -340,6 +347,18 @@
 .badge-stadium {
   background: #1a3a5a;
   color: #fff;
+}
+
+.badge-patch {
+  background: #8a4b08;
+  color: #fff;
+}
+
+.patch-note {
+  margin: 0;
+  color: #5c4e47;
+  font-size: 0.82rem;
+  line-height: 1.35;
 }
 
 .my-budget,

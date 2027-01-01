@@ -39,7 +39,7 @@
           <ul>
             @for (player of team.players; track player.id) {
               <li>
-                <span>{{ player.name }}</span>
+                <a [routerLink]="['/stats', player.id]">{{ player.name }}</a>
                 <span class="meta">
                   @if (player.position) { {{ player.position }} }
                   @if (player.is_captain) { · Captain }

@@ -1,4 +1,12 @@
 <div class="page">
+  <input
+    #statsFile
+    class="file-input"
+    type="file"
+    accept="application/json,.json"
+    (change)="onStatsFile($event)"
+  />
+
   <header class="page-head">
     <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
     <h2>Schedule</h2>
@@ -22,6 +30,7 @@
         <p>
           Builds weekly matchups from this league’s six managers.
           Main plays 13 games; other leagues play 10.
+          Upload a decoded game JSON on a matchup to save the box score and post that file’s score.
           @if (schedule()?.has_scores) {
             Scores are already recorded, so this schedule is locked.
           }
@@ -111,6 +120,21 @@
                 } @else if (game.home_score != null && game.away_score != null) {
                   <span class="score">{{ game.away_score }}–{{ game.home_score }}</span>
                 }
+                <div class="game-actions">
+                  @if (game.has_box_score) {
+                    <a [routerLink]="['/schedule', game.id]">Box score</a>
+                  }
+                  @if (canUploadStats()) {
+                    <button
+                      type="button"
+                      class="upload-btn"
+                      (click)="startUpload(game, statsFile)"
+                      [disabled]="uploadingGameId() === game.id"
+                    >
+                      {{ uploadingGameId() === game.id ? 'Uploading…' : (game.has_box_score ? 'Replace stats' : 'Upload stats') }}
+                    </button>
+                  }
+                </div>
               </li>
             }
           </ul>

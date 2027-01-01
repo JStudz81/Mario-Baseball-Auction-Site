@@ -11,10 +11,14 @@ body {
 }
 
 app-root:has(app-auction),
+app-root:has(app-tv),
 app-root:has(app-roster),
 app-root:has(app-home),
 app-root:has(app-teams),
 app-root:has(app-schedule),
+app-root:has(app-box-score),
+app-root:has(app-stats),
+app-root:has(app-player-stats),
 app-root:has(app-playoffs),
 app-root:has(app-results) {
   display: flex;
@@ -24,10 +28,14 @@ app-root:has(app-results) {
 }
 
 app-auction,
+app-tv,
 app-roster,
 app-home,
 app-teams,
 app-schedule,
+app-box-score,
+app-stats,
+app-player-stats,
 app-playoffs,
 app-results {
   flex: 1 1 auto;
@@ -36,10 +44,14 @@ app-results {
 
 @media (max-width: 800px) {
   app-root:has(app-auction),
+  app-root:has(app-tv),
   app-root:has(app-roster),
   app-root:has(app-home),
   app-root:has(app-teams),
   app-root:has(app-schedule),
+  app-root:has(app-box-score),
+  app-root:has(app-stats),
+  app-root:has(app-player-stats),
   app-root:has(app-playoffs),
   app-root:has(app-results) {
     height: auto;

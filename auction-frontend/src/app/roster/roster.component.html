@@ -147,6 +147,7 @@
                 <div class="token-copy">
                   <strong>{{ player.name }}</strong>
                   <span>{{ playerSpot(player) }} · {{ player.amount | currency:'USD':'symbol':'1.0-0' }}</span>
+                  <a class="stats-link" [routerLink]="['/stats', player.id]" (click)="$event.stopPropagation()">Stats</a>
                 </div>
                 @if (player.is_captain) {
                   <span class="badge badge-captain">C</span>

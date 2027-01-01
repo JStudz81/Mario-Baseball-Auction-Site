@@ -1,0 +1,152 @@
+<div class="page">
+  <p class="back"><a routerLink="/stats">Back to stats</a></p>
+
+  @if (loadError()) {
+    <p class="error">{{ loadError() }}</p>
+  }
+
+  @if (detail(); as current) {
+    <header class="page-head">
+      <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
+      <div class="player-head">
+        @if (current.player.image) {
+          <img [src]="current.player.image" [alt]="current.player.name" />
+        }
+        <div>
+          <h2>{{ current.player.name }}</h2>
+          <p>{{ current.totals.games }} {{ current.totals.games === 1 ? 'game' : 'games' }} from uploaded stat sheets</p>
+        </div>
+      </div>
+    </header>
+
+    <section class="totals">
+      <article>
+        <p>AVG</p>
+        <strong>{{ current.totals.batting_average }}</strong>
+      </article>
+      <article>
+        <p>HR</p>
+        <strong>{{ current.totals.homeruns }}</strong>
+      </article>
+      <article>
+        <p>RBI</p>
+        <strong>{{ current.totals.rbi }}</strong>
+      </article>
+      <article>
+        <p>OPS</p>
+        <strong>{{ current.totals.ops }}</strong>
+      </article>
+      <article>
+        <p>IP</p>
+        <strong>{{ current.totals.innings_pitched }}</strong>
+      </article>
+      <article>
+        <p>ERA</p>
+        <strong>{{ current.totals.era }}</strong>
+      </article>
+    </section>
+
+    <section class="sheet">
+      <h3>Batting</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>G</th><th>AB</th><th>H</th><th>2B</th><th>3B</th><th>HR</th><th>RBI</th><th>BB</th><th>K</th><th>SB</th><th>Star</th><th>AVG</th><th>OBP</th><th>SLG</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{{ current.totals.games }}</td>
+              <td>{{ current.totals.at_bats }}</td>
+              <td>{{ current.totals.hits }}</td>
+              <td>{{ current.totals.doubles }}</td>
+              <td>{{ current.totals.triples }}</td>
+              <td>{{ current.totals.homeruns }}</td>
+              <td>{{ current.totals.rbi }}</td>
+              <td>{{ current.totals.walks }}</td>
+              <td>{{ current.totals.strikeouts }}</td>
+              <td>{{ current.totals.stolen_bases }}</td>
+              <td>{{ current.totals.star_hits }}</td>
+              <td>{{ current.totals.batting_average }}</td>
+              <td>{{ current.totals.on_base }}</td>
+              <td>{{ current.totals.slugging }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (current.totals.pitching_games) {
+      <section class="sheet">
+        <h3>Pitching</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>G</th><th>IP</th><th>H</th><th>R</th><th>ER</th><th>BB</th><th>K</th><th>HR</th><th>BF</th><th>ERA</th><th>WHIP</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{{ current.totals.pitching_games }}</td>
+                <td>{{ current.totals.innings_pitched }}</td>
+                <td>{{ current.totals.hits_allowed }}</td>
+                <td>{{ current.totals.runs_allowed }}</td>
+                <td>{{ current.totals.earned_runs }}</td>
+                <td>{{ current.totals.walks_allowed }}</td>
+                <td>{{ current.totals.strikeouts_pitched }}</td>
+                <td>{{ current.totals.hrs_allowed }}</td>
+                <td>{{ current.totals.batters_faced }}</td>
+                <td>{{ current.totals.era }}</td>
+                <td>{{ current.totals.whip }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <section class="sheet">
+      <h3>Game log</h3>
+      @if (current.games.length === 0) {
+        <p class="empty">No uploaded games include this player yet.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Week</th>
+                <th>Opponent</th>
+                <th>AB</th>
+                <th>H</th>
+                <th>HR</th>
+                <th>RBI</th>
+                <th>K</th>
+                <th>IP</th>
+                <th>ER</th>
+                <th>PK</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (game of current.games; track game.game_id) {
+                <tr>
+                  <td><a [routerLink]="['/schedule', game.game_id]">Week {{ game.week }}</a></td>
+                  <td>{{ game.opponent }}</td>
+                  <td>{{ game.batting.at_bats }}</td>
+                  <td>{{ game.batting.hits }}</td>
+                  <td>{{ game.batting.homeruns }}</td>
+                  <td>{{ game.batting.rbi }}</td>
+                  <td>{{ game.batting.strikeouts }}</td>
+                  <td>{{ game.pitching?.innings_pitched || '—' }}</td>
+                  <td>{{ game.pitching?.earned_runs ?? '—' }}</td>
+                  <td>{{ game.pitching?.strikeouts_pitched ?? '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>

@@ -41,6 +41,12 @@
       <a routerLink="/schedule">Open schedule</a>
     </article>
     <article class="card">
+      <p class="label">Stats</p>
+      <h3>Season player totals</h3>
+      <p>Batting and pitching from uploaded game stat sheets.</p>
+      <a routerLink="/stats">Open stats</a>
+    </article>
+    <article class="card">
       <p class="label">Playoffs</p>
       <h3>Championship bracket</h3>
       <p>Follow the top 5 seeds, enter playoff scores, and crown a champion.</p>
@@ -72,7 +78,11 @@
             <span class="at">at</span>
             <span>{{ game.home.team || game.home.name }}</span>
             @if (game.home_score != null && game.away_score != null) {
-              <span class="score">{{ game.away_score }}–{{ game.home_score }}</span>
+              @if (game.has_box_score) {
+                <a class="score" [routerLink]="['/schedule', game.id]">{{ game.away_score }}–{{ game.home_score }}</a>
+              } @else {
+                <span class="score">{{ game.away_score }}–{{ game.home_score }}</span>
+              }
             }
           </li>
         }
