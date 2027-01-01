@@ -40,7 +40,7 @@ export class TeamsComponent {
   reload(): void {
     const league = this.leagueSeason.selectedLeague();
     const season = this.leagueSeason.selectedSeason();
-    this.dataService.getManagersByLeague(league).subscribe({
+    this.dataService.getManagersByLeague(league, season).subscribe({
       next: (managers) => {
         if (!managers.length) {
           this.teams.set([]);

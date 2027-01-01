@@ -285,12 +285,24 @@ export interface PlayerSeasonStats {
 export interface LeaguePlayerStats {
   league_id: string;
   season_id: string;
+  source?: 'box_scores' | 'archive' | string;
   games_uploaded: number;
   players: PlayerSeasonStats[];
 }
 
+export interface SeasonArchiveStatus {
+  league_id: string;
+  season_id: string;
+  imported: boolean;
+  source_name?: string | null;
+  week_count?: number;
+  player_count?: number;
+  fantasy_team_count?: number;
+  imported_at?: string | null;
+}
+
 export interface PlayerStatGame {
-  game_id: number;
+  game_id: number | null;
   week: number;
   side: string;
   team: string;
@@ -303,6 +315,7 @@ export interface PlayerStatGame {
 export interface PlayerStatsDetail {
   league_id: string;
   season_id: string;
+  source?: 'box_scores' | 'archive' | string;
   player: {
     id: string;
     name: string;
@@ -419,8 +432,9 @@ export class DataService {
     return this.http.get<Season[]>(`${this.apiUrl}/seasons`);
   }
 
-  getManagersByLeague(leagueId: string): Observable<Manager[]> {
-    return this.http.get<Manager[]>(`${this.apiUrl}/leagues/${encodeURIComponent(leagueId)}/managers`);
+  getManagersByLeague(leagueId: string, seasonId?: string): Observable<Manager[]> {
+    const season = seasonId ? `?season=${encodeURIComponent(seasonId)}` : '';
+    return this.http.get<Manager[]>(`${this.apiUrl}/leagues/${encodeURIComponent(leagueId)}/managers${season}`);
   }
 
   getManagers(): Observable<Manager[]> {
@@ -507,6 +521,18 @@ export class DataService {
 
   getLeaguePlayerStats(leagueId: string, seasonId: string): Observable<LeaguePlayerStats> {
     return this.http.get<LeaguePlayerStats>(`${this.apiUrl}/api/stats?${this.scope(leagueId, seasonId)}`);
+  }
+
+  getSeasonArchive(leagueId: string, seasonId: string): Observable<SeasonArchiveStatus> {
+    return this.http.get<SeasonArchiveStatus>(`${this.apiUrl}/api/season-archive?${this.scope(leagueId, seasonId)}`);
+  }
+
+  importSeasonArchive(leagueId: string, seasonId: string, file: File): Observable<SeasonArchiveStatus> {
+    return this.http.post<SeasonArchiveStatus>(
+      `${this.apiUrl}/api/season-archive?${this.scope(leagueId, seasonId)}&filename=${encodeURIComponent(file.name)}`,
+      file,
+      { headers: { 'Content-Type': file.type || 'application/octet-stream' } }
+    );
   }
 
   getPlayerSeasonStats(leagueId: string, seasonId: string, playerId: string): Observable<PlayerStatsDetail> {

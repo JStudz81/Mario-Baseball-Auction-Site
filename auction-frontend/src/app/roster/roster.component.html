@@ -66,6 +66,8 @@
       <p class="live-note">
         @if (canEditRoles()) {
           Drag locked players to reorder the batting order, or drop them on a field spot or the bench.
+        } @else if (!leagueSeason.isCurrentSeason()) {
+          This archived roster is read-only.
         } @else {
           Locked draft picks stay on this roster. Sign in as this manager to rearrange the lineup.
         }

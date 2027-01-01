@@ -14,7 +14,10 @@
         }
         <div>
           <h2>{{ current.player.name }}</h2>
-          <p>{{ current.totals.games }} {{ current.totals.games === 1 ? 'game' : 'games' }} from uploaded stat sheets</p>
+          <p>
+            {{ current.totals.games }} {{ current.totals.games === 1 ? 'game' : 'games' }}
+            {{ current.source === 'archive' ? 'from the archived season workbook' : 'from uploaded stat sheets' }}
+          </p>
         </div>
       </div>
     </header>
@@ -117,7 +120,7 @@
             <thead>
               <tr>
                 <th>Week</th>
-                <th>Opponent</th>
+                <th>{{ current.source === 'archive' ? 'Club' : 'Opponent' }}</th>
                 <th>AB</th>
                 <th>H</th>
                 <th>HR</th>
@@ -129,10 +132,16 @@
               </tr>
             </thead>
             <tbody>
-              @for (game of current.games; track game.game_id) {
+              @for (game of current.games; track game.week) {
                 <tr>
-                  <td><a [routerLink]="['/schedule', game.game_id]">Week {{ game.week }}</a></td>
-                  <td>{{ game.opponent }}</td>
+                  <td>
+                    @if (game.game_id) {
+                      <a [routerLink]="['/schedule', game.game_id]">Week {{ game.week }}</a>
+                    } @else {
+                      Week {{ game.week }}
+                    }
+                  </td>
+                  <td>{{ game.opponent || game.team || '—' }}</td>
                   <td>{{ game.batting.at_bats }}</td>
                   <td>{{ game.batting.hits }}</td>
                   <td>{{ game.batting.homeruns }}</td>

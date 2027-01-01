@@ -104,6 +104,9 @@ export class RosterComponent {
     if (!user || !manager) {
       return false;
     }
+    if (!this.leagueSeason.isCurrentSeason()) {
+      return false;
+    }
     return Boolean(user.is_admin) || user.username === manager.name;
   });
 
@@ -417,7 +420,10 @@ export class RosterComponent {
   }
 
   private loadManagers(): void {
-    this.dataService.getManagersByLeague(this.leagueSeason.selectedLeague()).subscribe({
+    this.dataService.getManagersByLeague(
+      this.leagueSeason.selectedLeague(),
+      this.leagueSeason.selectedSeason()
+    ).subscribe({
       next: (data) => {
         this.managers.set(data);
         this.managersLoaded.set(true);

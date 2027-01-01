@@ -41,6 +41,11 @@ const {
   emptySeasonStats,
   presentSeasonStats,
 } = require('./box-score');
+const {
+  SeasonArchiveError,
+  parseSeasonArchivePayload,
+  slugName,
+} = require('./season-archive');
 
 const DEFAULT_SEASON_ID = '2027';
 
@@ -132,6 +137,72 @@ async function initDB() {
   await run('CREATE TABLE IF NOT EXISTS patches (player_id TEXT, patch_description TEXT)');
   await run('CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, label TEXT)');
   await run('CREATE TABLE IF NOT EXISTS seasons (id TEXT PRIMARY KEY, label TEXT NOT NULL, is_current INTEGER NOT NULL DEFAULT 0)');
+  await run(`CREATE TABLE IF NOT EXISTS season_archives (
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    source_name TEXT,
+    week_count INTEGER NOT NULL,
+    player_count INTEGER NOT NULL,
+    imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (league_id, season_id)
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS season_archive_week_stats (
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    player_id TEXT NOT NULL,
+    char_id TEXT NOT NULL,
+    team_label TEXT,
+    fantasy_points REAL,
+    at_bats INTEGER NOT NULL,
+    hits INTEGER NOT NULL,
+    singles INTEGER NOT NULL,
+    doubles INTEGER NOT NULL,
+    triples INTEGER NOT NULL,
+    homeruns INTEGER NOT NULL,
+    bunts INTEGER NOT NULL,
+    sac_flys INTEGER NOT NULL,
+    strikeouts INTEGER NOT NULL,
+    walks INTEGER NOT NULL,
+    hit_by_pitch INTEGER NOT NULL,
+    rbi INTEGER NOT NULL,
+    stolen_bases INTEGER NOT NULL,
+    star_hits INTEGER NOT NULL,
+    was_pitcher INTEGER NOT NULL DEFAULT 0,
+    batters_faced INTEGER NOT NULL,
+    runs_allowed INTEGER NOT NULL,
+    earned_runs INTEGER NOT NULL,
+    walks_allowed INTEGER NOT NULL,
+    hits_allowed INTEGER NOT NULL,
+    hrs_allowed INTEGER NOT NULL,
+    pitches_thrown INTEGER NOT NULL,
+    stamina INTEGER NOT NULL,
+    strikeouts_pitched INTEGER NOT NULL,
+    star_pitches INTEGER NOT NULL,
+    big_plays INTEGER NOT NULL,
+    outs_pitched INTEGER NOT NULL,
+    errors INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (league_id, season_id, week, player_id)
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS season_archive_teams (
+    id TEXT PRIMARY KEY,
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    team TEXT,
+    kind TEXT NOT NULL
+  )`);
+  await run(`CREATE TABLE IF NOT EXISTS season_archive_rosters (
+    league_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    team_id TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    batting_order INTEGER,
+    club TEXT,
+    PRIMARY KEY (league_id, season_id, team_id, player_id)
+  )`);
+  await run('CREATE INDEX IF NOT EXISTS idx_archive_week_stats_league_season ON season_archive_week_stats(league_id, season_id)');
+  await run('CREATE INDEX IF NOT EXISTS idx_archive_teams_league_season ON season_archive_teams(league_id, season_id, kind)');
   await run('CREATE TABLE IF NOT EXISTS managers (id TEXT PRIMARY KEY, name TEXT, team TEXT, color TEXT, league_id TEXT)');
   await ensureColumn('managers', 'user_id', 'INTEGER REFERENCES users(id)');
   await run('CREATE TABLE IF NOT EXISTS budget (amount REAL, manager_id TEXT)');
@@ -297,6 +368,8 @@ async function initDB() {
 
   await run(`INSERT INTO seasons (id, label, is_current) VALUES (?, ?, 1)
     ON CONFLICT(id) DO NOTHING`, [DEFAULT_SEASON_ID, DEFAULT_SEASON_ID]);
+  await run(`INSERT INTO seasons (id, label, is_current) VALUES ('2026', '2026', 0)
+    ON CONFLICT(id) DO NOTHING`);
 
   await run(`DELETE FROM budget WHERE rowid NOT IN (
     SELECT MIN(rowid) FROM budget GROUP BY manager_id, season_id
@@ -893,13 +966,45 @@ async function placeValidatedBidUnlocked({ playerId, bidder, amount, leagueId = 
   };
 }
 
-async function getManagersByLeague(league_id = 'Main') {
+async function getArchiveTeams(league, season, kind = 'fantasy') {
+  return all(
+    `SELECT id, name, team, league_id, season_id, kind
+     FROM season_archive_teams
+     WHERE league_id = ? AND season_id = ? AND kind = ?
+     ORDER BY name`,
+    [league, season, kind]
+  );
+}
+
+async function hasSeasonArchive(league, season) {
+  const row = await get(
+    'SELECT league_id FROM season_archives WHERE league_id = ? AND season_id = ?',
+    [league, season]
+  );
+  return Boolean(row);
+}
+
+async function getManagersByLeague(league_id = 'Main', season_id = null) {
+  const league = normalizeLeagueId(league_id);
+  if (season_id) {
+    const season = normalizeSeasonId(season_id);
+    const archived = await getArchiveTeams(league, season, 'fantasy');
+    if (archived.length) {
+      return archived.map((team) => ({
+        id: team.id,
+        name: team.name,
+        team: team.team || team.name,
+        color: null,
+        league_id: team.league_id,
+      }));
+    }
+  }
   return all(
     `SELECT id, name, team, color, league_id
      FROM managers
      WHERE lower(league_id) = lower(?)
      ORDER BY name`,
-    [normalizeLeagueId(league_id)]
+    [league]
   );
 }
 
@@ -1018,9 +1123,74 @@ async function unlockDraft({ leagueId, seasonId }) {
   return getAuctionSession(league, season);
 }
 
+async function getArchiveRoster({ league, season, managerId = null, managerName = null }) {
+  let team = null;
+  if (managerId) {
+    team = await get(
+      `SELECT * FROM season_archive_teams
+       WHERE id = ? AND league_id = ? AND season_id = ?`,
+      [managerId, league, season]
+    );
+  } else if (managerName) {
+    team = await get(
+      `SELECT * FROM season_archive_teams
+       WHERE league_id = ? AND season_id = ? AND kind = 'fantasy'
+         AND (lower(name) = lower(?) OR lower(team) = lower(?))`,
+      [league, season, managerName, managerName]
+    );
+  }
+  if (!team) {
+    return { manager: null, players: [] };
+  }
+
+  const rows = await all(
+    `SELECT p.id, p.code, p.name, p.image, p.kind,
+            r.batting_order, r.club, t.id AS owner_id, t.name AS owner
+     FROM season_archive_rosters r
+     JOIN season_archive_teams t ON t.id = r.team_id
+     JOIN players p ON p.id = r.player_id
+     WHERE r.league_id = ? AND r.season_id = ? AND r.team_id = ?
+     ORDER BY CASE WHEN r.batting_order IS NULL THEN 1 ELSE 0 END, r.batting_order, p.name`,
+    [league, season, team.id]
+  );
+
+  return {
+    manager: {
+      id: team.id,
+      name: team.name,
+      team: team.team || team.name,
+      color: null,
+      league_id: team.league_id,
+    },
+    players: rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      image: row.image || '',
+      kind: row.kind || 'character',
+      bidder: null,
+      amount: 0,
+      locked: true,
+      owner: row.owner,
+      owner_id: row.owner_id,
+      winning_amount: null,
+      position: null,
+      is_captain: false,
+      batting_order: row.batting_order == null ? null : Number(row.batting_order),
+      source: 'archive',
+      holder: row.owner,
+      club: row.club || null,
+      patch_description: null,
+    })),
+  };
+}
+
 async function getRoster({ leagueId, seasonId, managerId = null, managerName = null }) {
   const league = normalizeLeagueId(leagueId);
   const season = normalizeSeasonId(seasonId);
+  if (await hasSeasonArchive(league, season)) {
+    return getArchiveRoster({ league, season, managerId, managerName });
+  }
   let manager = null;
   if (managerId) {
     manager = await get('SELECT * FROM managers WHERE id = ?', [managerId]);
@@ -1875,19 +2045,53 @@ function teamLabelFromRow(row, side) {
   return row.away_team || row.away_name || 'Away';
 }
 
+async function loadArchiveStatLines(league, season, playerId = null) {
+  const params = [league, season];
+  let playerFilter = '';
+  if (playerId) {
+    playerFilter = ' AND s.player_id = ?';
+    params.push(playerId);
+  }
+  return all(
+    `SELECT s.*,
+            p.name AS player_name, p.image AS player_image, p.code AS player_code
+     FROM season_archive_week_stats s
+     LEFT JOIN players p ON p.id = s.player_id
+     WHERE s.league_id = ? AND s.season_id = ?${playerFilter}
+     ORDER BY s.week, s.player_id`,
+    params
+  );
+}
+
 async function getLeaguePlayerStats({ leagueId, seasonId }) {
   const league = normalizeLeagueId(leagueId);
   const season = normalizeSeasonId(seasonId);
-  const lines = await loadSeasonStatLines(league, season);
+  const boxLines = await loadSeasonStatLines(league, season);
   const games = await get(
     'SELECT COUNT(*) AS n FROM game_box_scores WHERE league_id = ? AND season_id = ?',
     [league, season]
   );
+  if ((Number(games?.n) || 0) > 0) {
+    return {
+      league_id: league,
+      season_id: season,
+      source: 'box_scores',
+      games_uploaded: Number(games?.n) || 0,
+      players: aggregatePlayerStats(boxLines),
+    };
+  }
+
+  const archive = await get(
+    'SELECT week_count FROM season_archives WHERE league_id = ? AND season_id = ?',
+    [league, season]
+  );
+  const archiveLines = archive ? await loadArchiveStatLines(league, season) : [];
   return {
     league_id: league,
     season_id: season,
-    games_uploaded: Number(games?.n) || 0,
-    players: aggregatePlayerStats(lines),
+    source: archive ? 'archive' : 'box_scores',
+    games_uploaded: archive ? Number(archive.week_count) || 0 : 0,
+    players: aggregatePlayerStats(archiveLines),
   };
 }
 
@@ -1902,7 +2106,14 @@ async function getPlayerSeasonStats({ leagueId, seasonId, playerId }) {
     throw new BidError('That player was not found.', 404);
   }
 
-  const lines = await loadSeasonStatLines(league, season, player.id);
+  const boxGames = await get(
+    'SELECT COUNT(*) AS n FROM game_box_scores WHERE league_id = ? AND season_id = ?',
+    [league, season]
+  );
+  const useArchive = !(Number(boxGames?.n) || 0) && await hasSeasonArchive(league, season);
+  const lines = useArchive
+    ? await loadArchiveStatLines(league, season, player.id)
+    : await loadSeasonStatLines(league, season, player.id);
   const totals = lines.length
     ? aggregatePlayerStats(lines)[0]
     : presentSeasonStats(emptySeasonStats({
@@ -1915,6 +2126,7 @@ async function getPlayerSeasonStats({ leagueId, seasonId, playerId }) {
   return {
     league_id: league,
     season_id: season,
+    source: useArchive ? 'archive' : 'box_scores',
     player: {
       id: player.id,
       name: player.name,
@@ -1924,9 +2136,21 @@ async function getPlayerSeasonStats({ leagueId, seasonId, playerId }) {
     totals,
     games: lines.map((row) => {
       const line = presentLine({
-        ...mapBoxScoreLine(row),
-        roster_id: Number(row.roster_id),
+        ...mapBoxScoreLine({ ...row, roster_id: row.roster_id || 0, is_captain: row.is_captain || 0 }),
+        roster_id: Number(row.roster_id) || 0,
       });
+      if (useArchive) {
+        return {
+          game_id: null,
+          week: row.week,
+          side: '',
+          team: row.team_label || '',
+          opponent: '',
+          stadium: null,
+          batting: line,
+          pitching: line.was_pitcher ? line : null,
+        };
+      }
       const opponentSide = row.side === 'away' ? 'home' : 'away';
       return {
         game_id: row.schedule_game_id,
@@ -2223,6 +2447,122 @@ async function generateLeagueSchedule({ leagueId, seasonId }) {
   return getSchedule({ leagueId: league, seasonId: season });
 }
 
+function wrapArchiveError(error) {
+  if (error instanceof BidError) {
+    return error;
+  }
+  if (error instanceof SeasonArchiveError || error?.status) {
+    return new BidError(error.message, error.status || 400);
+  }
+  return error;
+}
+
+async function getSeasonArchive({ leagueId, seasonId }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const archive = await get(
+    'SELECT * FROM season_archives WHERE league_id = ? AND season_id = ?',
+    [league, season]
+  );
+  if (!archive) {
+    return {
+      league_id: league,
+      season_id: season,
+      imported: false,
+    };
+  }
+  const fantasyTeams = await getArchiveTeams(league, season, 'fantasy');
+  return {
+    league_id: league,
+    season_id: season,
+    imported: true,
+    source_name: archive.source_name,
+    week_count: Number(archive.week_count) || 0,
+    player_count: Number(archive.player_count) || 0,
+    fantasy_team_count: fantasyTeams.length,
+    imported_at: archive.imported_at,
+  };
+}
+
+async function importSeasonArchive({ leagueId, seasonId, payload, sourceName = null }) {
+  const league = normalizeLeagueId(leagueId);
+  const season = normalizeSeasonId(seasonId);
+  const current = await getCurrentSeason();
+  if (current?.id === season && Number(current.is_current)) {
+    throw new BidError(`${season} is the current season. Switch to a past season such as 2026 before importing an archive.`);
+  }
+
+  let parsed;
+  try {
+    parsed = parseSeasonArchivePayload(payload, players);
+  } catch (error) {
+    throw wrapArchiveError(error);
+  }
+
+  await run(
+    `INSERT INTO seasons (id, label, is_current) VALUES (?, ?, 0)
+     ON CONFLICT(id) DO NOTHING`,
+    [season, season]
+  );
+
+  await withTransaction(async () => {
+    await run('DELETE FROM season_archive_rosters WHERE league_id = ? AND season_id = ?', [league, season]);
+    await run('DELETE FROM season_archive_teams WHERE league_id = ? AND season_id = ?', [league, season]);
+    await run('DELETE FROM season_archive_week_stats WHERE league_id = ? AND season_id = ?', [league, season]);
+    await run('DELETE FROM season_archives WHERE league_id = ? AND season_id = ?', [league, season]);
+
+    await run(
+      `INSERT INTO season_archives (league_id, season_id, source_name, week_count, player_count)
+       VALUES (?, ?, ?, ?, ?)`,
+      [league, season, sourceName, parsed.week_count, parsed.player_count]
+    );
+
+    for (const week of parsed.weeks) {
+      for (const line of week.lines) {
+        await run(
+          `INSERT INTO season_archive_week_stats (
+            league_id, season_id, week, player_id, char_id, team_label, fantasy_points,
+            at_bats, hits, singles, doubles, triples, homeruns, bunts, sac_flys, strikeouts,
+            walks, hit_by_pitch, rbi, stolen_bases, star_hits, was_pitcher, batters_faced,
+            runs_allowed, earned_runs, walks_allowed, hits_allowed, hrs_allowed, pitches_thrown,
+            stamina, strikeouts_pitched, star_pitches, big_plays, outs_pitched, errors
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            league, season, week.week, line.player_id, line.char_id, line.team_label, line.fantasy_points,
+            line.at_bats, line.hits, line.singles, line.doubles, line.triples, line.homeruns, line.bunts,
+            line.sac_flys, line.strikeouts, line.walks, line.hit_by_pitch, line.rbi, line.stolen_bases,
+            line.star_hits, line.was_pitcher, line.batters_faced, line.runs_allowed, line.earned_runs,
+            line.walks_allowed, line.hits_allowed, line.hrs_allowed, line.pitches_thrown, line.stamina,
+            line.strikeouts_pitched, line.star_pitches, line.big_plays, line.outs_pitched, line.errors,
+          ]
+        );
+      }
+    }
+
+    const teamGroups = [
+      ...parsed.fantasy_teams.map((team) => ({ ...team, kind: 'fantasy' })),
+      ...parsed.ingame_teams.map((team) => ({ ...team, kind: 'ingame' })),
+    ];
+    for (const team of teamGroups) {
+      const teamId = `archive-${season}-${slugName(league)}-${team.kind}-${slugName(team.name)}`;
+      await run(
+        `INSERT INTO season_archive_teams (id, league_id, season_id, name, team, kind)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [teamId, league, season, team.name, team.team || team.name, team.kind]
+      );
+      for (const player of team.players) {
+        await run(
+          `INSERT INTO season_archive_rosters (league_id, season_id, team_id, player_id, batting_order, club)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [league, season, teamId, player.player_id, player.batting_order, player.club || team.name]
+        );
+      }
+    }
+  });
+
+  return getSeasonArchive({ leagueId: league, seasonId: season });
+}
+
 module.exports = {
   initDB, queryDB, createAuctionItem, updateAuctionItem, deleteAuctionItem, getAuctionItems, getAuctionItemById,
   createBid, getBidHistory, getLatestBid, getPlayersForLeague, placeValidatedBid, BidError, getManagersByLeague,
@@ -2231,5 +2571,6 @@ module.exports = {
   getExpiredNominations, resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason,
   ensureBudgetForManager, getAuctionSession, getSchedule, generateLeagueSchedule, recordScheduleScore,
   getScheduleBoxScore, uploadScheduleBoxScore, getLeaguePlayerStats, getPlayerSeasonStats,
-  getPlayoffs, startPlayoffs, recordPlayoffScore, DEFAULT_SEASON_ID, NOMINATION_SECONDS, MAX_CHARACTER_ROSTER,
+  getPlayoffs, startPlayoffs, recordPlayoffScore, getSeasonArchive, importSeasonArchive,
+  DEFAULT_SEASON_ID, NOMINATION_SECONDS, MAX_CHARACTER_ROSTER,
 };

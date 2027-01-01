@@ -25,6 +25,11 @@ export class LeagueSeasonService {
   readonly selectedSeason = signal(sessionStorage.getItem(SEASON_KEY) || '2027');
   readonly ready = signal(false);
   readonly contextKey = computed(() => `${this.selectedLeague()}::${this.selectedSeason()}`);
+  readonly isCurrentSeason = computed(() => {
+    const selected = this.selectedSeason();
+    const match = this.seasons().find((season) => season.id === selected);
+    return Boolean(match?.is_current);
+  });
 
   private apiUrl = environment.apiUrl;
   private initializedForUser: string | null = null;

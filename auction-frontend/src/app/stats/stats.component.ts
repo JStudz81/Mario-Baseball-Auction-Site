@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { DataService, LeaguePlayerStats, PlayerSeasonStats } from '../data-manager.service';
+import { AuthService } from '../services/auth.service';
 import { LeagueSeasonService } from '../services/league-season.service';
 import { RealtimeService } from '../services/realtime.service';
 
@@ -18,11 +19,15 @@ type StatsView = 'batting' | 'pitching';
 export class StatsComponent {
   stats = signal<LeaguePlayerStats | null>(null);
   loadError = signal('');
+  actionError = signal('');
+  actionSuccess = signal('');
   loaded = signal(false);
+  importing = signal(false);
   query = signal('');
   view = signal<StatsView>('batting');
   sortKey = signal('batting_average_value');
   sortDir = signal<'asc' | 'desc'>('desc');
+  currentUser: AuthService['currentUser'];
 
   visiblePlayers = computed(() => {
     const needle = this.query().trim().toLowerCase();
@@ -35,11 +40,17 @@ export class StatsComponent {
       .sort((left, right) => this.compare(left, right, key) * direction);
   });
 
+  canImportArchive = computed(() =>
+    Boolean(this.currentUser()?.is_admin) && !this.leagueSeason.isCurrentSeason()
+  );
+
   constructor(
     private dataService: DataService,
+    public authService: AuthService,
     public leagueSeason: LeagueSeasonService,
     private realtimeService: RealtimeService
   ) {
+    this.currentUser = this.authService.currentUser;
     effect(() => {
       this.leagueSeason.contextKey();
       this.realtimeService.revision();
@@ -60,6 +71,37 @@ export class StatsComponent {
     }
     this.sortKey.set(key);
     this.sortDir.set(defaultDir);
+  }
+
+  onArchiveFile(event: Event, input: HTMLInputElement): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    const league = this.leagueSeason.selectedLeague();
+    const season = this.leagueSeason.selectedSeason();
+    if (!window.confirm(`Import ${file.name} as the ${league} ${season} archive? This replaces any archive already saved for that league and season.`)) {
+      return;
+    }
+
+    this.importing.set(true);
+    this.actionError.set('');
+    this.actionSuccess.set('');
+    this.dataService.importSeasonArchive(league, season, file).subscribe({
+      next: (result) => {
+        this.importing.set(false);
+        this.actionSuccess.set(
+          `Imported ${result.player_count || 0} characters across ${result.week_count || 0} weeks for ${result.fantasy_team_count || 0} fantasy teams.`
+        );
+        this.realtimeService.bump();
+        this.reload();
+      },
+      error: (error) => {
+        this.importing.set(false);
+        this.actionError.set(error?.error?.error || 'Could not import that season workbook.');
+      },
+    });
   }
 
   reload(): void {

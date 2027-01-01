@@ -7,7 +7,7 @@ const {
   resolveExpiredNomination, getAuctionState, getHomeSummary, getSeasons, getCurrentSeason, ensureBudgetForManager,
   getSchedule, generateLeagueSchedule, recordScheduleScore,
   getScheduleBoxScore, uploadScheduleBoxScore, getLeaguePlayerStats, getPlayerSeasonStats,
-  getPlayoffs, startPlayoffs, recordPlayoffScore, DEFAULT_SEASON_ID,
+  getPlayoffs, startPlayoffs, recordPlayoffScore, getSeasonArchive, importSeasonArchive, DEFAULT_SEASON_ID,
 } = require('./database');
 const cors = require('cors');
 const session = require('express-session');
@@ -282,7 +282,8 @@ app.get('/seasons', async (req, res) => {
 
 app.get('/leagues/:leagueId/managers', async (req, res) => {
   try {
-    const rows = await getManagersByLeague(req.params.leagueId);
+    const season = typeof req.query.season === 'string' ? req.query.season : null;
+    const rows = await getManagersByLeague(req.params.leagueId, season);
     res.json(rows);
   } catch (error) {
     console.error('Error fetching managers for leagueId:', error);
@@ -474,6 +475,48 @@ app.get('/api/stats', async (req, res) => {
     sendError(res, error, 'Server error fetching player stats');
   }
 });
+
+app.get('/api/season-archive', async (req, res) => {
+  try {
+    res.json(await getSeasonArchive({
+      leagueId: leagueFrom(req),
+      seasonId: seasonFrom(req),
+    }));
+  } catch (error) {
+    sendError(res, error, 'Server error fetching season archive');
+  }
+});
+
+app.post(
+  '/api/season-archive',
+  authenticate,
+  requireAdmin,
+  (req, res, next) => {
+    const type = String(req.headers['content-type'] || '');
+    if (type.includes('application/json')) {
+      return next();
+    }
+    return express.raw({ type: () => true, limit: '150mb' })(req, res, next);
+  },
+  async (req, res) => {
+    try {
+      const payload = Buffer.isBuffer(req.body) ? req.body : req.body;
+      if (!payload || (Buffer.isBuffer(payload) && payload.length === 0)) {
+        return res.status(400).json({ error: 'Choose a Fantasy season workbook to import.' });
+      }
+      const result = await importSeasonArchive({
+        leagueId: leagueFrom(req),
+        seasonId: seasonFrom(req),
+        payload,
+        sourceName: typeof req.query.filename === 'string' ? req.query.filename : null,
+      });
+      emitSync({ reason: 'archive', leagueId: leagueFrom(req), seasonId: seasonFrom(req) });
+      res.json(result);
+    } catch (error) {
+      sendError(res, error, 'Server error importing season archive');
+    }
+  }
+);
 
 app.get('/api/stats/:playerId', async (req, res) => {
   try {

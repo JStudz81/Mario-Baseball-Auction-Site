@@ -1,16 +1,52 @@
 <div class="page">
+  <input
+    #archiveFile
+    class="file-input"
+    type="file"
+    accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    (change)="onArchiveFile($event, archiveFile)"
+  />
+
   <header class="page-head">
     <p class="eyebrow">{{ leagueSeason.selectedLeague() }} · {{ leagueSeason.selectedSeason() }}</p>
     <h2>Player stats</h2>
-    <p>Season totals from uploaded game stat sheets for this league.</p>
+    @if (stats()?.source === 'archive') {
+      <p>Season totals from the archived weekly stat workbook for this league.</p>
+    } @else {
+      <p>Season totals from uploaded game stat sheets for this league.</p>
+    }
   </header>
+
+  @if (canImportArchive()) {
+    <section class="admin-bar">
+      <div>
+        <h3>Import season archive</h3>
+        <p>Upload the Fantasy season Excel workbook to save character stats, weekly logs, and fantasy rosters for this past season.</p>
+      </div>
+      <button type="button" (click)="archiveFile.click()" [disabled]="importing()">
+        {{ importing() ? 'Importing…' : 'Upload workbook' }}
+      </button>
+    </section>
+  }
 
   @if (loadError()) {
     <p class="error">{{ loadError() }}</p>
   }
+  @if (actionError()) {
+    <p class="error">{{ actionError() }}</p>
+  }
+  @if (actionSuccess()) {
+    <p class="success">{{ actionSuccess() }}</p>
+  }
 
   @if (loaded() && !(stats()?.games_uploaded)) {
-    <p class="empty">Upload a game stat sheet from the schedule to start season stats.</p>
+    <p class="empty">
+      @if (canImportArchive()) {
+        Upload the season workbook to archive stats for this league and year.
+      } @else {
+        Upload a game stat sheet from the schedule to start season stats.
+      }
+    </p>
   }
 
   @if (stats()?.games_uploaded) {
@@ -28,7 +64,11 @@
           placeholder="Player name"
         />
       </label>
-      <p>{{ stats()?.games_uploaded }} {{ stats()?.games_uploaded === 1 ? 'game' : 'games' }} uploaded</p>
+      @if (stats()?.source === 'archive') {
+        <p>{{ stats()?.games_uploaded }} {{ stats()?.games_uploaded === 1 ? 'week' : 'weeks' }} archived</p>
+      } @else {
+        <p>{{ stats()?.games_uploaded }} {{ stats()?.games_uploaded === 1 ? 'game' : 'games' }} uploaded</p>
+      }
     </div>
 
     <div class="table-wrap">
