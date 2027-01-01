@@ -1,5 +1,68 @@
 const LINEUP_SIZE = 9;
 
+// Project Rio character IDs 0-53, matching decoded CharID names.
+const RIO_CHARACTER_CODES = [
+  'Mario',
+  'Luigi',
+  'DK',
+  'Diddy',
+  'Peach',
+  'Daisy',
+  'Yoshi',
+  'Baby Mario',
+  'Baby Luigi',
+  'Bowser',
+  'Wario',
+  'Waluigi',
+  'Koopa(G)',
+  'Toad(R)',
+  'Boo',
+  'Toadette',
+  'Shy Guy(R)',
+  'Birdo',
+  'Monty',
+  'Bowser Jr',
+  'Paratroopa(R)',
+  'Pianta(B)',
+  'Pianta(R)',
+  'Pianta(Y)',
+  'Noki(B)',
+  'Noki(R)',
+  'Noki(G)',
+  'Bro(H)',
+  'Toadsworth',
+  'Toad(B)',
+  'Toad(Y)',
+  'Toad(G)',
+  'Toad(P)',
+  'Magikoopa(B)',
+  'Magikoopa(R)',
+  'Magikoopa(G)',
+  'Magikoopa(Y)',
+  'King Boo',
+  'Petey',
+  'Dixie',
+  'Goomba',
+  'Paragoomba',
+  'Koopa(R)',
+  'Paratroopa(G)',
+  'Shy Guy(B)',
+  'Shy Guy(Y)',
+  'Shy Guy(G)',
+  'Shy Guy(BK)',
+  'Dry Bones(GY)',
+  'Dry Bones(G)',
+  'Dry Bones(R)',
+  'Dry Bones(B)',
+  'Bro(F)',
+  'Bro(B)',
+];
+
+const CHARACTER_CODE_ALIASES = {
+  'paratoopa(r)': 'Paratroopa(R)',
+  'paratoopa(g)': 'Paratroopa(G)',
+};
+
 class BoxScoreError extends Error {
   constructor(message, status = 400) {
     super(message);
@@ -33,14 +96,60 @@ function readStat(stats, key, label) {
   return asNonNegativeInteger(stats[key], label);
 }
 
+function normalizeCharKey(value) {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+function canonicalCharacterCode(value) {
+  const key = normalizeCharKey(value);
+  return CHARACTER_CODE_ALIASES[key] || String(value ?? '').trim();
+}
+
+function rememberPlayer(map, key, player) {
+  const normalized = normalizeCharKey(key);
+  if (!normalized || map.has(normalized)) {
+    return;
+  }
+  map.set(normalized, player);
+}
+
 function playersByCode(players) {
   const map = new Map();
   for (const player of players || []) {
-    if (player?.code) {
-      map.set(String(player.code), player);
+    if (!player?.code) {
+      continue;
+    }
+    rememberPlayer(map, player.code, player);
+    rememberPlayer(map, canonicalCharacterCode(player.code), player);
+    const alias = Object.entries(CHARACTER_CODE_ALIASES).find(
+      ([, canonical]) => normalizeCharKey(canonical) === normalizeCharKey(player.code)
+        || normalizeCharKey(canonical) === normalizeCharKey(canonicalCharacterCode(player.code))
+    );
+    if (alias) {
+      rememberPlayer(map, alias[0], player);
     }
   }
+
+  RIO_CHARACTER_CODES.forEach((code, rioId) => {
+    const player = lookupPlayer(map, code);
+    if (player) {
+      rememberPlayer(map, String(rioId), player);
+    }
+  });
   return map;
+}
+
+function lookupPlayer(catalog, value) {
+  if (value == null || value === '') {
+    return null;
+  }
+  const raw = String(value).trim();
+  if (!raw) {
+    return null;
+  }
+  return catalog.get(normalizeCharKey(raw))
+    || catalog.get(normalizeCharKey(canonicalCharacterCode(raw)))
+    || null;
 }
 
 function characterEntries(payload) {
@@ -51,12 +160,15 @@ function characterEntries(payload) {
   });
 }
 
-function inferTeamSides(payload, characters) {
+function inferTeamSides(payload, characters, catalog) {
   const events = Array.isArray(payload.Events) ? payload.Events : [];
   const topOfFirst = events.find((event) => Number(event?.['Half Inning']) === 0) || events[0];
   const batterId = topOfFirst?.['Runner Batter']?.['Runner Char Id'];
-  if (batterId) {
-    const batter = characters.find((character) => character.charId === batterId);
+  if (batterId != null && batterId !== '') {
+    const player = lookupPlayer(catalog, batterId);
+    const batter = player
+      ? characters.find((character) => character.playerId === player.id)
+      : characters.find((character) => normalizeCharKey(character.charId) === normalizeCharKey(batterId));
     if (batter) {
       const awayTeam = batter.teamIndex;
       return {
@@ -89,16 +201,17 @@ function parseCharacter(row, catalog) {
     throw new BoxScoreError('Each team needs roster spots 0 through 8.');
   }
 
-  const charId = String(row.CharID || '').trim();
-  if (!charId) {
+  if (row.CharID == null || String(row.CharID).trim() === '') {
     throw new BoxScoreError('Each character needs a CharID.');
   }
 
-  const player = catalog.get(charId);
+  const rawCharId = String(row.CharID).trim();
+  const player = lookupPlayer(catalog, row.CharID);
   if (!player) {
-    throw new BoxScoreError(`Unknown character "${charId}" on the stat sheet.`);
+    throw new BoxScoreError(`Unknown character "${rawCharId}" on the stat sheet.`);
   }
 
+  const charId = player.code;
   const offense = asObject(row['Offensive Stats'], `${charId} offensive stats`);
   const defense = asObject(row['Defensive Stats'], `${charId} defensive stats`);
 
@@ -424,7 +537,7 @@ function parseGameStats(payload, players) {
     }
   }
 
-  const sides = inferTeamSides(game, characters);
+  const sides = inferTeamSides(game, characters, catalog);
   const lines = characters.map((character) => ({
     ...character,
     side: sides[character.teamIndex],
@@ -450,7 +563,9 @@ function parseGameStats(payload, players) {
 module.exports = {
   LINEUP_SIZE,
   BoxScoreError,
+  RIO_CHARACTER_CODES,
   playersByCode,
+  lookupPlayer,
   parseGameStats,
   presentLine,
   sideFromLines,

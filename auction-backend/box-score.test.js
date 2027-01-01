@@ -7,6 +7,7 @@ const {
   formatInningsPitched,
   aggregatePlayerStats,
   BoxScoreError,
+  RIO_CHARACTER_CODES,
 } = require('./box-score');
 
 const sample = JSON.parse(
@@ -84,5 +85,38 @@ delete withoutEvents.Events;
 const fallback = parseGameStats(withoutEvents, PLAYERS);
 assert.strictEqual(fallback.away.batting[0].char_id, 'Yoshi');
 assert.strictEqual(fallback.home.batting[0].char_id, 'Noki(G)');
+
+const nameToRioId = new Map(RIO_CHARACTER_CODES.map((code, rioId) => [code, rioId]));
+const numeric = JSON.parse(JSON.stringify(sample));
+for (const row of Object.values(numeric['Character Game Stats'])) {
+  row.CharID = nameToRioId.get(row.CharID);
+}
+if (numeric.Events?.[0]?.['Runner Batter']) {
+  const batterName = numeric.Events[0]['Runner Batter']['Runner Char Id'];
+  numeric.Events[0]['Runner Batter']['Runner Char Id'] = nameToRioId.get(batterName);
+}
+const numericParsed = parseGameStats(numeric, PLAYERS);
+assert.strictEqual(numericParsed.away.batting[0].char_id, 'Yoshi');
+assert.strictEqual(numericParsed.home.batting[0].char_id, 'Noki(G)');
+assert.strictEqual(numericParsed.lines.find((line) => line.playerId === 'mario').charId, 'Mario');
+
+const marioZero = JSON.parse(JSON.stringify(sample));
+marioZero['Character Game Stats']['Team 0 Roster 2'].CharID = 0;
+assert.strictEqual(parseGameStats(marioZero, PLAYERS).home.batting[2].player_id, 'mario');
+
+const paratroopaSheet = JSON.parse(JSON.stringify(sample));
+paratroopaSheet['Character Game Stats']['Team 0 Roster 0'].CharID = 'Paratroopa(G)';
+assert.strictEqual(
+  parseGameStats(paratroopaSheet, PLAYERS).home.batting[0].player_id,
+  'paratroopa-g'
+);
+
+const legacyCatalog = PLAYERS.map((player) => (
+  player.id === 'paratroopa-g' ? { ...player, code: 'Paratoopa(G)' } : player
+));
+assert.strictEqual(
+  parseGameStats(paratroopaSheet, legacyCatalog).home.batting[0].player_id,
+  'paratroopa-g'
+);
 
 console.log('box-score tests passed');
