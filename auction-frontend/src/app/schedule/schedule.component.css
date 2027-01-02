@@ -10,6 +10,8 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .eyebrow {
@@ -26,11 +28,20 @@ h2, h3 {
   color: #5c4e47;
 }
 
-.admin-bar, .week-card, .toolbar {
+.admin-bar, .week-card, .toolbar, .broadcast-panel {
   background: #fffdf8;
   border: 1px solid #eadfce;
   border-radius: 12px;
   padding: 1rem 1.1rem;
+}
+
+.broadcast-panel h3 {
+  margin: 0 0 0.3rem;
+}
+
+.broadcast-panel p {
+  margin: 0 0 0.8rem;
+  color: #5c4e47;
 }
 
 .admin-bar {

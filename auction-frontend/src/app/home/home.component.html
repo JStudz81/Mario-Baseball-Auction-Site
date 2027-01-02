@@ -82,6 +82,15 @@
 
   <section class="panel">
     <div class="panel-head">
+      <h3>Live games</h3>
+      <p>League games are played and broadcast on Twitch.</p>
+    </div>
+    <app-twitch-player />
+    <a routerLink="/watch" class="panel-link">Open the watch page</a>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
       <h3>
         @if (summary()?.schedule?.current_week) {
           Week {{ summary()?.schedule?.current_week }} matchups

@@ -79,6 +79,7 @@ Most pages are readable without signing in. Bidding, nominating, and lineup edit
 | `/home` | Draft status, budget, current week, standings, trades |
 | `/auction` | Live draft board |
 | `/tv` | Big-screen draft view |
+| `/watch` | Live Twitch broadcast and chat for league games |
 | `/teams` | League team cards |
 | `/roster` and `/teams/:managerId` | Roster, batting order, field positions |
 | `/schedule` and `/schedule/:gameId` | Regular-season games and box scores |

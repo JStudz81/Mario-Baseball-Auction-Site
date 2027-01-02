@@ -5,6 +5,7 @@ export const routes: Routes = [
   { path: 'home', loadComponent: () => import('./home/home.component').then(m => m.HomeComponent) },
   { path: 'auction', loadComponent: () => import('./auction/auction.component').then(m => m.AuctionComponent) },
   { path: 'tv', loadComponent: () => import('./tv/tv.component').then(m => m.TvComponent) },
+  { path: 'watch', loadComponent: () => import('./watch/watch.component').then(m => m.WatchComponent) },
   { path: 'roster', loadComponent: () => import('./roster/roster.component').then(m => m.RosterComponent) },
   { path: 'teams', loadComponent: () => import('./teams/teams.component').then(m => m.TeamsComponent) },
   { path: 'teams/:managerId', loadComponent: () => import('./roster/roster.component').then(m => m.RosterComponent) },

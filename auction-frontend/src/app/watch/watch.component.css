@@ -1,0 +1,29 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow: auto;
+  background: #f6f1e6;
+}
+
+.page {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.eyebrow {
+  margin: 0;
+  font-family: 'Lilita One', cursive;
+  color: #c4553a;
+}
+
+h2 {
+  margin: 0.2rem 0;
+}
+
+.page-head p {
+  color: #5c4e47;
+}

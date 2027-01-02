@@ -10,6 +10,8 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .eyebrow,

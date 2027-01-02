@@ -1,0 +1,31 @@
+<div class="broadcast" [class.broadcast--chat]="showChat && chatUrl && showEmbed()">
+  <div class="player-frame">
+    @if (showEmbed()) {
+      <iframe
+        [src]="playerUrl"
+        title="League games on Twitch"
+        allow="autoplay; fullscreen; picture-in-picture"
+        allowfullscreen
+      ></iframe>
+    } @else {
+      <div class="fallback">
+        <p class="fallback-kicker">Live on Twitch</p>
+        <h3>{{ channel || 'League channel' }}</h3>
+        <p>
+          Games are played and broadcast on Twitch. Open the channel to watch from this device.
+        </p>
+        <a [href]="channelUrl" target="_blank" rel="noopener noreferrer">Watch on Twitch</a>
+      </div>
+    }
+  </div>
+
+  @if (showChat && chatUrl && showEmbed()) {
+    <div class="chat-frame">
+      <iframe [src]="chatUrl" title="Twitch chat"></iframe>
+    </div>
+  }
+</div>
+
+<p class="channel-link">
+  <a [href]="channelUrl" target="_blank" rel="noopener noreferrer">Open {{ channel }} on Twitch</a>
+</p>

@@ -172,6 +172,8 @@ These ideas have not been reviewed yet.
 
 - [ ] Filters on the auction board
   - Unsold only, stadiums only, characters with patches, characters still available
+- [x] Embed the league Twitch channel
+  - Games are played and broadcast on twitch.tv/ghost_and_co
 - [ ] My matchup this week
   - Home highlights the signed-in manager’s game
 - [ ] Mobile lineup editing

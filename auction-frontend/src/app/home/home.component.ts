@@ -6,11 +6,12 @@ import { DataService, HomeSummary, Manager, Player, StandingRow, StandingsDivisi
 import { AuthService } from '../services/auth.service';
 import { LeagueSeasonService } from '../services/league-season.service';
 import { RealtimeService } from '../services/realtime.service';
+import { TwitchPlayerComponent } from '../twitch-player/twitch-player.component';
 
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TwitchPlayerComponent],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css',
 })

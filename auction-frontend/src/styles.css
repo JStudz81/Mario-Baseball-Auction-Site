@@ -20,7 +20,8 @@ app-root:has(app-box-score),
 app-root:has(app-stats),
 app-root:has(app-player-stats),
 app-root:has(app-playoffs),
-app-root:has(app-results) {
+app-root:has(app-results),
+app-root:has(app-watch) {
   display: flex;
   flex-direction: column;
   height: 100dvh;
@@ -37,7 +38,8 @@ app-box-score,
 app-stats,
 app-player-stats,
 app-playoffs,
-app-results {
+app-results,
+app-watch {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -53,7 +55,8 @@ app-results {
   app-root:has(app-stats),
   app-root:has(app-player-stats),
   app-root:has(app-playoffs),
-  app-root:has(app-results) {
+  app-root:has(app-results),
+  app-root:has(app-watch) {
     height: auto;
     overflow: visible;
   }

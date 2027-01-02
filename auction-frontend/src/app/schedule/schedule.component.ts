@@ -6,6 +6,7 @@ import { DataService, LeagueSchedule, ScheduleGame, ScheduleWeek } from '../data
 import { AuthService } from '../services/auth.service';
 import { LeagueSeasonService } from '../services/league-season.service';
 import { RealtimeService } from '../services/realtime.service';
+import { TwitchPlayerComponent } from '../twitch-player/twitch-player.component';
 
 interface ScoreDraft {
   away: string;
@@ -15,7 +16,7 @@ interface ScoreDraft {
 @Component({
   selector: 'app-schedule',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, TwitchPlayerComponent],
   templateUrl: './schedule.component.html',
   styleUrl: './schedule.component.css',
 })

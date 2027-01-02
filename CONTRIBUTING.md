@@ -6,7 +6,7 @@
 
 Angular 22 standalone app.
 
-- `src/app/*.component.*` pages: `home`, `auction`, `tv`, `teams`, `roster`, `schedule`, `box-score`, `stats`, `playoffs`, `results`, `login`
+- `src/app/*.component.*` pages: `home`, `auction`, `tv`, `watch`, `teams`, `roster`, `schedule`, `box-score`, `stats`, `playoffs`, `results`, `login`
 - `src/app/data-manager.service.ts` — primary REST client and shared TypeScript shapes
 - `src/app/services/` — `auth`, `bid`, `realtime`, `league-season`, `outbid-alert`; `http.service.ts` and `auction-items.service.ts` are unused by the current pages
 - `src/app/interceptors/auth.interceptor.ts` — attaches the JWT

@@ -36,6 +36,8 @@ msb-auction/
 │   ├── src/app/
 │   │   ├── auction/              Draft board
 │   │   ├── tv/                   Big-screen draft view
+│   │   ├── watch/                Live Twitch broadcast for league games
+│   │   ├── twitch-player/        Shared Twitch player and chat embed
 │   │   ├── home/                 League home, standings, trades
 │   │   ├── teams/                Team cards
 │   │   ├── roster/               Lineup and field positions
@@ -144,6 +146,7 @@ The catalog is 54 characters plus 6 stadiums. Top 5 teams make the playoffs: #4 
 | `/home` | Home | Summary, standings, trades, past-season standings import |
 | `/auction` | Auction | Board, bidding, nomination, admin lock |
 | `/tv` | TV | Draft display |
+| `/watch` | Watch | Live Twitch broadcast and chat |
 | `/roster` | Roster | Signed-in manager’s team by default |
 | `/teams` | Teams | All teams in the selected league |
 | `/teams/:managerId` | Roster | Another team’s roster |

@@ -25,6 +25,12 @@
     <p class="error">{{ loadError() }}</p>
   }
 
+  <section class="broadcast-panel">
+    <h3>Live games</h3>
+    <p>Watch this league’s games on Twitch while you follow the schedule.</p>
+    <app-twitch-player />
+  </section>
+
   <input
     #standingsFile
     class="file-input"
